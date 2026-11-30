@@ -3,7 +3,6 @@ import { mutationOptions, type MutationIntent } from '@/api/idempotency'
 import type { Job, ReleaseRequest } from '@/types/phase-one'
 import type { ApprovalRecord } from '@/types/phase-two'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, mục 4.
 const segment = encodeURIComponent
 export const handoffApi = {
   reject: (id: string, intent: MutationIntent) =>

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     approval_ttl_seconds: int = Field(default=86400, gt=0)
     apk_storage_dir: Path = Path("storage/apk")
     dev_seed_password: SecretStr | None = None
+    deployment_timeout_seconds: int = Field(default=900, gt=0)
     max_apk_bytes: int = Field(default=104857600, gt=0)
 
     @field_validator("apk_storage_dir")

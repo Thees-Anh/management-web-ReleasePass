@@ -51,7 +51,7 @@ const request: ReleaseRequest = {
   id: id(501), release_id: id(601), project_id: first.id, artifact_id: proposed.artifact.id,
   environment_id: environments[0].id, device_id: devices[0].id, requester_id: accounts[1].id,
   approver_id: accounts[2].id, action: 'RELEASE', reason: 'Bản phát hành staging', status: 'PENDING_APPROVAL',
-  revision: 1, target_deployment_id: null, base_deployment_id: null, created_at: now, updated_at: now,
+  revision: 1, approval_round_invalidated: false, target_deployment_id: null, base_deployment_id: null, created_at: now, updated_at: now,
 }
 export const requests: ReleaseRequest[] = [
   request,
@@ -67,7 +67,7 @@ export const installedJob: Job = {
 }
 export const cards: Card[] = accounts.filter((account) => account.memberships.some(({ role }) => role === 'APPROVER'))
   .map((account, i) => ({
-    id: id(900 + i), owner_id: account.id, status: 'ACTIVE', revoked_at: null, revoked_reason: null,
+    id: id(900 + i), owner_id: account.id, status: 'ACTIVE', version: 1, revoked_at: null, revoked_reason: null,
     revocation_synced_to_card_at: null, key_version: 1, fingerprint: 'ef'.repeat(32), key_validity_days: 365,
     pin_validity_days: 180, key_status: i === 0 ? 'EXPIRING' : 'VALID', pin_status: i === 1 ? 'EXPIRING' : 'VALID',
     key_expires_at: now + (i === 0 ? 10 : 300) * 86400, pin_expires_at: now + (i === 1 ? 7 : 150) * 86400,

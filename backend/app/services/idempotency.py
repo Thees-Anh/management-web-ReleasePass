@@ -24,6 +24,7 @@ class Idempotency:
     settings: Settings
     request: Request
     key: str
+    raw_body_hash: bytes | None = None
 
     def execute(
         self,
@@ -42,7 +43,7 @@ class Idempotency:
                     self.request.url.path,
                     self.request.url.query,
                     self.request.headers.get("Content-Type"),
-                    body_hash.hex(),
+                    (self.raw_body_hash or body_hash).hex(),
                 )
             ).encode()
         ).digest()
@@ -117,11 +118,7 @@ class Idempotency:
         return response
 
 
-async def require_idempotency(
-    request: Request,
-    session: Annotated[Session, Depends(get_session)],
-    key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-) -> Idempotency:
+def validate_key(request: Request, key: str | None) -> str:
     values = request.headers.getlist("Idempotency-Key")
     if key is None or len(values) != 1 or re.fullmatch(r"[!-~]{8,128}", key) is None:
         raise ApiError(
@@ -129,6 +126,28 @@ async def require_idempotency(
             ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
             "Supply one Idempotency-Key of 8 to 128 visible ASCII characters.",
         )
+    return key
+
+
+async def require_idempotency(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Idempotency:
+    validated = validate_key(request, key)
     return Idempotency(
-        session=session, settings=request.app.state.settings, request=request, key=key
+        session=session,
+        settings=request.app.state.settings,
+        request=request,
+        key=validated,
+        raw_body_hash=sha256(await request.body()).digest(),
     )
+
+
+def require_stream_idempotency(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Idempotency:
+    validated = validate_key(request, key)
+    return Idempotency(session, request.app.state.settings, request, validated)

@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
-import { extendedApi } from '@/api/endpoints/extended/phase-six'
+import { extendedApi } from '@/api/endpoints/phase-six'
 import { features } from '@/config/features'
 import { pollAllowed } from '@/features/handoff/polling'
 

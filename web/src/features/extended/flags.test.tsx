@@ -6,6 +6,13 @@ import { ComparisonPage, VerificationPage } from './EvidencePages'
 import { ProfilePage } from './ProfilePage'
 import { MyQuotaPage, QuotaGrantsPage } from './QuotaPages'
 
+vi.mock('@/config/features', () => ({
+  isMockMode: false,
+  verificationLab: false,
+  features: { profileV3: false, quota: false, quotaGrants: false, apkCompare: false,
+    verification: false, dualApproval: false, releaseFreeze: false },
+}))
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('does not fetch extended data when the feature flags are off', () => {

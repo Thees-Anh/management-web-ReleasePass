@@ -11,7 +11,7 @@ const roleInput = z.enum(['DEVELOPER', 'APPROVER', 'OPERATOR', 'AUDITOR'])
 const cardDays = z.number().int().min(1).max(365)
 const passwordDigests = new Map<string, { salt: string; hash: string }>()
 const runners: Runner[] = devices.flatMap((device, index) => device.runner_id ? [{
-  id: device.runner_id, name: `Runner staging ${index + 1}`, active: true, created_at: now(), last_seen_at: null,
+  id: device.runner_id, name: `Runner staging ${index + 1}`, active: true, version: 1, created_at: now(), last_seen_at: null,
 }] : [])
 const apk = mockArtifacts[0].artifact
 export const apkPolicies = new Map<string, ApkPolicy>(projects.map((project) => [project.id, {
@@ -162,7 +162,7 @@ export const adminHandlers = [
   http.get('/api/runners', ({ request }) => admin(request, () =>
     HttpResponse.json(runners, { headers: responseHeaders(request) }))),
   http.post('/api/runners', ({ request }) => write(request, nameInput, ({ name }, actor) => {
-    const runner: Runner = { id: crypto.randomUUID(), name, active: true, created_at: now(), last_seen_at: null }
+    const runner: Runner = { id: crypto.randomUUID(), name, active: true, version: 1, created_at: now(), last_seen_at: null }
     runners.push(runner)
     const token = 'mock_' + crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
     const headers = recordAudit(request, actor, 'runner.create', 'runner', runner.id, null, { name })

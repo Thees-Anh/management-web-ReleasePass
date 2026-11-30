@@ -22,6 +22,7 @@ web/playwright-report/
 
 # Backend runtime data
 backend/storage/
+.backups/
 
 # Dev tools runtime state (simulated card private keys, runner tokens)
 tools/card_sim/.cards/

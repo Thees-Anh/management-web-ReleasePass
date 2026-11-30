@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { projectsApi } from '@/api/endpoints/extended/phase-one'
+import { projectsApi } from '@/api/endpoints/phase-one'
 import { canSign } from '@/auth/permissions'
 import { EmptyState, EpochTime, LoadingSkeleton, ReadError, ReadPage, ReadTable, StatusBadge } from '@/components/ReadUI'
 import type { Me } from '@/types/phase-one'

@@ -237,7 +237,7 @@ function newRequest(data: z.infer<typeof draftSchema> & { approver_ids?: string[
   const timestamp = now()
   return {
     ...data, id: crypto.randomUUID(), release_id: crypto.randomUUID(), requester_id: user.id,
-    status: 'DRAFT', revision: 1, action: rollback ? 'ROLLBACK' : 'RELEASE',
+    status: 'DRAFT', revision: 1, approval_round_invalidated: false, action: rollback ? 'ROLLBACK' : 'RELEASE',
     target_deployment_id: rollback?.target ?? null, base_deployment_id: rollback?.base ?? null,
     created_at: timestamp, updated_at: timestamp,
   }
@@ -612,7 +612,9 @@ async function simulateSign(request: Request, user: Me, id: string) {
     if (!spendQuota(card, latest, counter)) return
     card.last_sign_counter = counter
     const approvalId = crypto.randomUUID()
-    signedDescriptors.set(approvalId, descriptorFor(latest, compare?.proposed.sha256 ?? '', compare))
+    signedDescriptors.set(approvalId, descriptorFor(latest, compare?.proposed.sha256 ?? '', compare, {
+      approver_user_id: user.id, card_id: card.id, key_version: card.key_version, expires_at: issued + 300,
+    }))
     approvals.push({
       id: approvalId, request_id: id, revision: latest.revision, approver_id: user.id, card_id: card.id,
       key_version: card.key_version, descriptor_hash: 'ab'.repeat(32), sign_counter: counter, signature_hex: '3006020101020101',

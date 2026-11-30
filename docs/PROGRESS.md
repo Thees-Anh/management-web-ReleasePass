@@ -5,7 +5,19 @@
 - B0 — Hoàn thành nền tảng FastAPI, migration PostgreSQL, định dạng lỗi, correlation ID, idempotency, audit AES-GCM, bảo trì và `GET /health`.
 - Kiểm tra B0 — Ruff và mypy pass. Pytest 8/8 trên PostgreSQL 16.16 thật. Alembic upgrade/check, CLI bảo trì và xuất OpenAPI đều pass.
 - Docker Compose đọc cấu hình thành công. Docker Desktop trả lỗi 500 khi khởi động dịch vụ, nên các kiểm tra database chạy trên PostgreSQL 16.16 tạm trên loopback.
-- B1 — Chờ duyệt B0.
+- B1 — Đã triển khai tài khoản, phiên, dự án, membership, phân quyền và CLI. Ruff, mypy, 12 test PostgreSQL 16, Alembic và OpenAPI đều pass.
+- B2 — Đã triển khai chính sách và kho APK, môi trường, thiết bị, runner và dữ liệu seed. Ruff, mypy, 13 test PostgreSQL 16, Alembic và OpenAPI đều pass.
+- B3 — Đã triển khai bản nháp, gửi duyệt, rút, từ chối, gửi lại và tạo rollback. Ruff, mypy, 14 test PostgreSQL 16, Alembic và OpenAPI đều pass. Kiểm tra hiệu lực approval sẽ nối vào B5.
+
+- B4 — Đã triển khai registry, enrollment P-256, hạn khóa/PIN, hồ sơ, biên nhận và card_sim. Ruff, mypy, 15 test PostgreSQL 16, Alembic và OpenAPI đều pass.
+
+- B5 — Đã triển khai challenge theo phiên, chữ ký P-256, counter, approval effective, hủy và resubmit có kiểm tra hiệu lực. Ruff, mypy, 19 test PostgreSQL 16, Alembic và OpenAPI đều pass.
+- B6 — Đã triển khai prepare, runner commit/report, timeout UNKNOWN, history, CSV và audit. Test HTTP xác minh quyền Operator/runner và tranh chấp commit. E2E qua hai simulator thành công.
+- B7 — Đã triển khai API v2, snapshot chính sách, duyệt đôi, approval group và khóa phát hành. Test tranh chấp freeze/commit pass.
+- B8 — Đã triển khai so sánh APK, xác nhận bản so sánh trong challenge và kiểm chứng độc lập. Test APK sửa, rollback và chênh lệch permission pass.
+- B9 — Đã triển khai hồ sơ/ảnh mã hóa, claim ticket, ledger, receipt và đối soát. Test retry, grant sai chủ/thẻ, receipt đến muộn và quota đồng thời pass.
+- B10 — Đã bổ sung kiểm tra xác thực toàn bộ route, chống dùng lại counter, giới hạn receipt, backup/restore và tài liệu Windows. Ruff, mypy, 30 test PostgreSQL 16, Alembic upgrade/check và export OpenAPI pass. Xem docs/ACCEPTANCE.md cho kết quả E2E và các ca còn mở.
+- Sửa sau review — Disable runner không còn khóa vĩnh viễn thiết bị có job STARTED/UNKNOWN và hủy job PREPARED của runner. Upload lại APK trùng hash không ghi đè tệp đang mở. Ruff, mypy, 31 test PostgreSQL 16 và export OpenAPI pass.
 
 ## Web
 
@@ -33,4 +45,6 @@
 - Kiểm tra Phase 6 — lint, typecheck và build pass. Vitest 66/66, gồm đủ 11 lỗi mở rộng và ca tắt flag. Playwright 31/31 trên Edge, gồm ảnh blob, hạn mức, khoản cấp, kiểm chứng bản sao, 0/2 đến 2/2 và freeze/unfreeze.
 - Phase 7 — Hoàn thành nghiệm thu web với MSW qua giao diện và HTTP trực tiếp. Đã kiểm tra quyền dự án, trạng thái duyệt, revision, retry giữ key/body sau khi mất phản hồi, sao lưu 503, hết phiên 401, freeze, duyệt đôi, kiểm chứng APK và hạn mức. Đã sửa cuộn ngang ở bảng APK tại 768px và thứ tự kiểm tra quyền, freeze, trạng thái khi mock app chạy lượt triển khai.
 - Kiểm tra Phase 7 — Lint, typecheck và build thành công. Vitest 66/66, Playwright 40/40 trên Microsoft Edge. Kiểm tra nhãn, focus bàn phím, tương phản nút đăng nhập và bố cục ở 768px, 1280px. Rà soát mã web và bundle production về lưu token, bridge, ô nhập PIN và chuyển đổi số nguyên lớn.
-- Việc còn mở — Tích hợp backend thật ở Phase 8. Kiểm tra với app, thẻ và runner thật, gồm archive trước lần ký 33, mất nguồn và đối soát sau restore. Xem `web/README.md` để chạy mock và tra các API còn thiếu.
+- Phase 8 — Đã sinh lại type OpenAPI B10, chuyển endpoint đã công bố khỏi nhóm giả định, bật tính năng mở rộng với backend thật và polling trạng thái chờ duyệt qua API. Chế độ lab kiểm chứng APK bản sao có cờ VITE_VERIFICATION_LAB.
+- Kiểm tra Phase 8 — gen:api, lint, typecheck, build pass. Vitest 66/66, Playwright mock 40/40 và Playwright thật 2/2 trên Microsoft Edge. Suite thật chạy FastAPI, PostgreSQL 16 và hai simulator trên schema riêng, xác minh SHA-256 trong lịch sử và chặn tự duyệt, Operator sai, freeze và duyệt đôi 1/2.
+- Việc còn mở — Nghiệm thu với applet, bridge, runner và Emulator thật, gồm archive trước lần ký 33, mất nguồn và đối soát sau restore.

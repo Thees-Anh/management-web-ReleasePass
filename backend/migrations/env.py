@@ -2,7 +2,7 @@ from alembic import context
 
 from app.config import Settings
 from app.db import make_engine
-from app.models.foundation import Base
+from app.models import Base
 
 settings = Settings()
 

@@ -4,7 +4,6 @@ import { uploadTransport } from '@/api/upload-transport'
 import type { ReleaseRequest } from '@/types/phase-one'
 import type { Artifact } from '@/types/phase-two'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, mutations đánh dấu K ở mục 4.
 export type RequestAction = 'submit' | 'withdraw' | 'resubmit'
 
 export const developerApi = {

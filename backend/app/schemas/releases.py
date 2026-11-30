@@ -1,0 +1,81 @@
+from typing import Annotated
+
+from pydantic import Field, StringConstraints
+
+from app.models.releases import ReleaseAction, RequestStatus
+from app.schemas.accounts import Input
+from app.schemas.inventory import View
+from app.schemas.release_controls import ApprovalGroupView
+
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4096)]
+
+
+class Draft(Input):
+    project_id: str
+    artifact_id: str
+    environment_id: str
+    device_id: str
+    approver_id: str
+    reason: Reason
+
+
+class Revision(Input):
+    revision: int = Field(ge=1)
+
+
+class DraftUpdate(Draft, Revision):
+    pass
+
+
+class Reject(Revision):
+    reason: Reason
+
+
+class RollbackDraft(Input):
+    target_deployment_id: str
+    approver_id: str
+    reason: Reason
+
+
+class ReleaseView(View):
+    id: str
+    release_id: str
+    project_id: str
+    artifact_id: str
+    environment_id: str
+    device_id: str
+    approver_id: str | None
+    requester_id: str
+    reason: str
+    action: ReleaseAction
+    status: RequestStatus
+    revision: int
+    target_deployment_id: str | None
+    base_deployment_id: str | None
+    created_at: int
+    updated_at: int
+    approver_ids: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    approval_group_id: str | None = None
+    approval_group: ApprovalGroupView | None = None
+    policy_version: int | None = None
+    signed_approver_ids: list[str] = Field(default_factory=list)
+    approval_round_invalidated: bool = False
+
+
+class DraftV2(Input):
+    project_id: str
+    artifact_id: str
+    environment_id: str
+    device_id: str
+    approver_ids: list[str] = Field(min_length=1, max_length=2)
+    reason: Reason
+
+
+class DraftUpdateV2(DraftV2, Revision):
+    pass
+
+
+class RollbackDraftV2(Input):
+    target_deployment_id: str
+    approver_ids: list[str] = Field(min_length=1, max_length=2)
+    reason: Reason

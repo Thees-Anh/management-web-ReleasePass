@@ -1,7 +1,7 @@
 import { refreshOnFreeze, useReleaseControl } from '@/features/extended/release-queries'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { handoffApi } from '@/api/endpoints/extended/handoff'
+import { handoffApi } from '@/api/endpoints/handoff'
 import { createJsonMutationIntent } from '@/api/idempotency'
 import { canCancelApproval, canEmergencyRevoke, canReject, canSign } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'

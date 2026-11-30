@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { readApi } from '@/api/endpoints/extended/phase-two'
+import { readApi } from '@/api/endpoints/phase-two'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage } from '@/components/ReadUI'
 
 export function MyReceiptsPage() {

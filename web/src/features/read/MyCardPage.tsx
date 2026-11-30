@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Smartphone } from 'lucide-react'
-import { readApi } from '@/api/endpoints/extended/phase-two'
+import { readApi } from '@/api/endpoints/phase-two'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, StatusBadge } from '@/components/ReadUI'
 import type { Card } from '@/types/phase-one'
 

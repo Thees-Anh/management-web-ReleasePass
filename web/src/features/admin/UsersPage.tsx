@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { adminApi } from '@/api/endpoints/extended/admin'
+import { adminApi } from '@/api/endpoints/admin'
 import { canManageAccountState, canManageUsers } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
 import { ErrorBanner } from '@/components/ErrorBanner'

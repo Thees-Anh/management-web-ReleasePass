@@ -1,7 +1,7 @@
 import { ApiError } from '@/api/client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { developerApi } from '@/api/endpoints/extended/developer'
+import { developerApi } from '@/api/endpoints/developer'
 import { createMutationIntent } from '@/api/idempotency'
 import { useSession } from '@/auth/session-context'
 import type { Artifact } from '@/types/phase-two'

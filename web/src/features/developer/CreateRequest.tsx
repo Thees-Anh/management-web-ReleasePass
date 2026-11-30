@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { developerApi } from '@/api/endpoints/extended/developer'
+import { developerApi } from '@/api/endpoints/developer'
 import { useSession } from '@/auth/session-context'
 import type { Me } from '@/types/phase-one'
 import type { ReleaseRequest } from '@/types/phase-one'

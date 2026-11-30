@@ -1,7 +1,6 @@
 import { apiJson, apiRequest } from '@/api/client'
 import type { Card, Device, DeviceDeployments, Environment, LoginResponse, Me, Project, ReleaseRequest } from '@/types/phase-one'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, danh mục mục 4.
 const segment = encodeURIComponent
 
 export const authApi = {

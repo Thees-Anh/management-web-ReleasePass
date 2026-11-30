@@ -1,66 +1,45 @@
 # ReleasePass Web
 
-Web quản lý yêu cầu phát hành APK, lượt duyệt, triển khai và audit. Luồng web được nghiệm thu với MSW. Các thao tác thẻ và cài đặt thật diễn ra trong ứng dụng ReleasePass và runner.
+Web quản lý APK, yêu cầu phát hành, ký duyệt, triển khai và audit. Web chuyển mã nghiệp vụ sang app hoặc simulator cho thao tác với thẻ và runner.
 
-## Chạy trên Windows
+## Chạy toàn hệ thống trên Windows
 
-Mở PowerShell tại thư mục `web/` và dùng Node.js 20 hoặc mới hơn cùng npm.
+Cần Docker Desktop, Python 3.12, uv và Node.js cùng npm đã cài. Từ thư mục gốc repo, khởi động PostgreSQL rồi chuẩn bị backend.
 
 ```powershell
-npm.cmd ci
-npm.cmd run dev:mock
+docker compose up -d db
+Set-Location backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+uv sync --locked --no-python-downloads
+uv run python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Mở địa chỉ Vite in ra, mặc định là `http://127.0.0.1:5173`. MSW giữ dữ liệu trong bộ nhớ tab. Đăng xuất rồi đổi tài khoản trong cùng tab để thử luồng Developer → Approver → Operator. Tải lại trang sẽ xóa phiên web và khởi tạo lại dữ liệu mẫu.
-
-### Tài khoản demo
-
-Tất cả dùng mật khẩu demo `releasepass-demo`.
-
-| Tài khoản | Quyền |
-| --- | --- |
-| `admin` | Admin hệ thống |
-| `dev1` | Developer P1 |
-| `appr1`, `appr2` | Approver P1 |
-| `op1` | Operator P1 |
-| `aud1` | Auditor P1 |
-| `multi1` | Developer P1, Approver P2, thẻ mẫu V2 |
-| `admin_appr` | Admin hệ thống, Approver P1 |
-
-Xem thêm [dữ liệu mock](src/mocks/README.md).
-
-### Chế độ backend thật
-
-Khi backend đã được triển khai và đang nghe trên `127.0.0.1:8000`, chạy từ `web/`:
+Điền khóa hex vào `AUDIT_KEY`, đặt `DEV_SEED_PASSWORD` trong `backend/.env` và giữ cùng khóa cho database hiện có. Sau đó chạy:
 
 ```powershell
+uv run alembic upgrade head
+uv run python -m app.cli seed-dev
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Trong PowerShell thứ hai, từ thư mục gốc repo:
+
+```powershell
+Set-Location web
+npm.cmd ci
 npm.cmd run gen:api
 npm.cmd run dev
 ```
 
-Vite chuyển tiếp `/api` sang backend và bỏ tiền tố `/api`. Chế độ này dùng tài khoản do backend cấp. Snapshot OpenAPI B0 hiện chỉ công bố `/health` cùng schema lỗi. Đăng nhập và các luồng nghiệp vụ cần backend tương ứng trước khi nghiệm thu tích hợp.
+Mở `http://127.0.0.1:5173`. Vite chuyển `/api` tới `127.0.0.1:8000`. Các tài khoản seed dùng `DEV_SEED_PASSWORD`. Để chạy luồng đầu tiên, Admin cấu hình APK policy cho dự án và gán runner, enroll thẻ cho Approver rồi cấp quota. Xem [hướng dẫn backend và simulator](../backend/README.md).
 
-## Feature flags
+### Chế độ mock
 
-Các cờ nằm trong `src/config/features.ts`. Chúng bật trong chế độ mock và tắt mặc định với backend thật. Khi cờ tắt, trang mở rộng hiện thông báo cần backend hỗ trợ. Các nút mô phỏng app và thử bản sao APK chỉ có trong dev mock.
+Từ `web/`, chạy `npm.cmd run dev:mock`. MSW giữ dữ liệu trong bộ nhớ tab. Đăng xuất rồi đổi tài khoản trong cùng tab để thử luồng Developer → Approver → Operator. Tải lại trang khởi tạo lại dữ liệu mẫu. Tài khoản mock dùng mật khẩu `releasepass-demo`. Xem [dữ liệu mock](src/mocks/README.md).
 
-| Cờ | Nhóm tính năng |
-| --- | --- |
-| `members`, `runnerList` | Danh sách thành viên và runner |
-| `profileV3` | Hồ sơ và ảnh đồng bộ |
-| `quota`, `quotaGrants` | Số dư, ledger và khoản cấp |
-| `apkCompare`, `verification` | So sánh APK, kiểm chứng và bằng chứng |
-| `dualApproval`, `releaseFreeze` | Duyệt theo nhóm và khóa phát hành |
+## Hợp đồng và tính năng
 
-## API cần backend bổ sung
-
-- Đăng nhập và phiên, người dùng, dự án, phân quyền và danh sách thành viên.
-- Kho APK, chính sách APK, môi trường, thiết bị, runner và lượt triển khai.
-- Yêu cầu phát hành và rollback, approval, lịch sử, CSV và audit.
-- Registry thẻ, khóa công khai, trạng thái đồng bộ, hồ sơ, ảnh và biên nhận.
-- Hạn mức, ledger và khoản cấp, so sánh, kiểm chứng, chính sách duyệt, nhóm duyệt và freeze/unfreeze.
-
-[Hợp đồng API tạm](docs/API_ASSUMPTIONS.md) ghi method, path, body, quyền và lỗi của từng nhóm.
+`npm run gen:api` sinh type từ `contracts/backend.openapi.json`. Các nhóm thành viên, runner, hồ sơ, quota, so sánh APK, kiểm chứng, duyệt đôi và khóa phát hành được bật trong backend thật và mock. Nút mô phỏng trực tiếp chỉ hiển thị trong dev mock. Bật `VITE_VERIFICATION_LAB=true` ở Vite dev để gửi bản sao APK kiểm chứng tới backend có `APP_ENV=dev` hoặc `lab`. Xem [các điểm tích hợp ngoài OpenAPI](docs/API_ASSUMPTIONS.md).
 
 ## Kiểm thử
 
@@ -71,21 +50,13 @@ npm.cmd run test
 npm.cmd run build
 $env:PLAYWRIGHT_BROWSER_CHANNEL = 'msedge'
 npm.cmd run test:e2e
+npm.cmd run test:e2e:real
 ```
 
-Cấu hình trên dùng Microsoft Edge đã có. Khi để trống `PLAYWRIGHT_BROWSER_CHANNEL`, Playwright dùng Chromium đã được cài cho môi trường kiểm thử.
+`test:e2e` khởi động Vite mock ở cổng 4173. `test:e2e:real` cần Docker PostgreSQL sẵn sàng cùng cổng 8000 và 4174 trống. Bộ test thật chạy migration và seed trong schema riêng của `releasepass_test`, khởi động FastAPI và Vite, gọi hai simulator trong subprocess rồi dọn schema và dữ liệu test. Có thể dùng Edge đã cài qua `PLAYWRIGHT_BROWSER_CHANNEL=msedge`, hoặc để trống để dùng Chromium đã cài cho Playwright.
 
-| Nghiệm thu web | Kiểm thử |
-| --- | --- |
-| Quyền theo dự án và vai trò, không tự duyệt, chỉ đúng Operator chạy job | `acceptance.spec.ts`, `developer.spec.ts`, `handoff.spec.ts` |
-| Approval đã dùng, hủy hoặc hết hạn, revision cũ, HTTP trực tiếp bị chặn | `acceptance.spec.ts`, `developer.spec.ts` |
-| Phiên 401, giới hạn đăng nhập, backup 503 và retry giữ idempotency key | `foundation.spec.ts`, `acceptance.spec.ts`, `developer.spec.ts` |
-| Hash APK, cấp và nhận hạn mức, duyệt đôi và freeze | `extended.spec.ts`, `acceptance.spec.ts` |
-| Nhãn form, focus bàn phím, tương phản nút đăng nhập và bố cục | `accessibility.spec.ts` ở 768px và 1280px |
+Bộ test thật kiểm tra upload APK → gửi duyệt → ký → polling → prepare → triển khai → SHA-256 trong lịch sử. Các ca HTTP chặn tự duyệt, Operator sai, dự án frozen và quorum 1/2 cũng chạy trực tiếp trên backend.
 
 ## Việc còn mở
 
-- Tích hợp các API nghiệp vụ vào OpenAPI và nghiệm thu Phase 8 với backend, app, thẻ, runner và Emulator thật.
-- Kiểm chứng chữ ký/PIN/biên nhận trên phần cứng, vòng đời archive từ lần ký 33, xử lý mất nguồn và đối soát sau restore DB/NVM.
-- Nghiệm thu lưu trữ ảnh, chuẩn hóa và giới hạn ảnh, tính nguyên tử của nhận/trừ hạn mức và commit nhóm trên backend cùng applet thật. Bộ web kiểm tra hành vi hợp đồng bằng MSW.
-
+Nghiệm thu với applet, bridge, runner và Emulator thật, gồm ký/đổi PIN trên thẻ, archive trước chữ ký thứ 33, mất nguồn, đồng bộ ảnh và đối soát sau restore DB/NVM.
