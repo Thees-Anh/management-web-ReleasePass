@@ -21,6 +21,8 @@ Thứ tự kết hợp với web (`WEB_PROMPTS.md`):
 ```
 Đọc AGENTS.md, backend/AGENTS.md (toàn bộ) và WEB_ARCHITECTURE.md mục 1, 4, 7.
 
+QUAN TRỌNG — nếu web đã làm trước: web/docs/API_ASSUMPTIONS.md là hợp đồng tạm mà frontend đang dùng. Ở MỌI phase backend, endpoint, tên field, kiểu, enum và mã lỗi phải khớp với file đó. Chỉ được lệch khi file đó trái với WEB_ARCHITECTURE.md hoặc backend/AGENTS.md mục 5–7; khi lệch, ghi vào docs/CONTRACT_DECISIONS.md mục "Khác với hợp đồng tạm của web" (endpoint, field, lý do) để web cập nhật sau.
+
 1. Tạo docker-compose.yml ở gốc với service db (postgres:16, port 5432, volume), tạo 2 DB releasepass và releasepass_test.
 2. Khởi tạo backend/ bằng uv theo đúng stack và cấu trúc thư mục ở backend/AGENTS.md. .env.example gồm DATABASE_URL, TEST_DATABASE_URL, APP_ENV, AUDIT_KEY, TOKEN_TTL_SECONDS, APPROVAL_TTL_SECONDS, APK_STORAGE_DIR, DEV_SEED_PASSWORD, MAX_APK_BYTES=104857600.
 3. Nền tảng chung (chưa có nghiệp vụ):

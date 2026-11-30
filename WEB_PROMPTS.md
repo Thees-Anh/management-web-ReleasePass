@@ -2,7 +2,10 @@
 
 Cách dùng: chạy Codex ở **thư mục gốc** `SmartCard/`, dán **từng prompt một** theo thứ tự. Chỉ chuyển sang phase sau khi phase trước pass `lint/typecheck/test/build` và bạn đã xem qua kết quả. Sau mỗi phase, chạy **Prompt R (review)** ở cuối file.
 
-Làm xen kẽ với backend theo bảng ở đầu `BACKEND_PROMPTS.md`: mỗi phase web chỉ bắt đầu khi các phase backend tương ứng đã xong và `contracts/backend.openapi.json` đã được xuất lại.
+Có hai cách làm:
+
+- **Web trước (khi chưa có backend):** làm Phase 0 → 7 hoàn toàn trên mock MSW (`npm run dev:mock`). Lúc này chưa có `contracts/backend.openapi.json`; Phase 0 sẽ viết `web/docs/API_ASSUMPTIONS.md` làm **hợp đồng tạm** cho toàn bộ API, và backend sau này phải làm theo đúng hợp đồng đó. Khi backend xong, chạy prompt "Khi backend vừa xuất OpenAPI mới" rồi Phase 8.
+- **Xen kẽ với backend:** theo bảng ở đầu `BACKEND_PROMPTS.md`; mỗi phase web bắt đầu khi các phase backend tương ứng đã xong và OpenAPI đã được xuất lại.
 
 Mọi prompt dưới đây ngầm hiểu: **chỉ sửa trong `web/`, tuân theo `AGENTS.md` và `web/AGENTS.md`**. Mỗi prompt nhắc lại các mục cần đọc trong `WEB_ARCHITECTURE.md` để Codex tập trung đúng chỗ.
 
@@ -11,13 +14,15 @@ Mọi prompt dưới đây ngầm hiểu: **chỉ sửa trong `web/`, tuân theo
 ## Phase 0 — Khởi tạo dự án và chốt giả định API
 
 ```
-Đọc toàn bộ AGENTS.md, web/AGENTS.md, docs/CONTRACT_DECISIONS.md và WEB_ARCHITECTURE.md trước khi viết code.
+Đọc toàn bộ AGENTS.md, web/AGENTS.md, WEB_ARCHITECTURE.md, và backend/AGENTS.md mục 5, 7, 10 (quy ước API, quyết định thiết kế, seed) trước khi viết code. Đọc thêm docs/CONTRACT_DECISIONS.md nếu đã có.
 
 Nhiệm vụ (chỉ trong web/):
 1. Khởi tạo dự án Vite + React + TypeScript strict trong web/ theo đúng tech stack và cấu trúc thư mục trong web/AGENTS.md. Cấu hình Tailwind, shadcn/ui, React Router, TanStack Query, React Hook Form + Zod, MSW, Vitest, Playwright, ESLint. Tạo các script npm: dev, dev:mock, gen:api, lint, typecheck, test, test:e2e, build.
 2. Cấu hình Vite proxy /api -> http://127.0.0.1:8000 (bỏ tiền tố /api khi forward). VITE_API_MODE=mock thì khởi động MSW.
-3. gen:api: chạy openapi-typescript trên ../contracts/backend.openapi.json → src/types/generated/api.ts. Tạo src/types/index.ts re-export các schema cần dùng với tên dễ đọc. Định dạng lỗi lấy đúng theo OpenAPI (error.code, error.message, error.field_errors).
-4. Viết docs/API_ASSUMPTIONS.md: liệt kê endpoint trong WEB_ARCHITECTURE.md mục 4, 8, 13 mà OpenAPI hiện tại CHƯA có, kèm shape bạn giả định cho mock. Type cho các endpoint này đặt trong src/types/extended.ts, số lớn là string.
+3. gen:api: chạy openapi-typescript trên ../contracts/backend.openapi.json → src/types/generated/api.ts. Script phải báo rõ và thoát nhẹ nhàng nếu file chưa tồn tại.
+4. Kiểm tra ../contracts/backend.openapi.json:
+   a. NẾU CHƯA CÓ (backend chưa làm): viết web/docs/API_ASSUMPTIONS.md làm HỢP ĐỒNG TẠM cho MỌI endpoint ở WEB_ARCHITECTURE.md mục 4, 8, 13 và runner/card endpoint liên quan trong backend/AGENTS.md mục 7. Với mỗi endpoint ghi: method, path, quyền, header (Idempotency-Key?), request body và response JSON đầy đủ (tên field snake_case, kiểu, nullable, enum), mã lỗi có thể trả. Tuân thủ quy ước backend/AGENTS.md mục 5 (định dạng lỗi {"error":{code,message,details,field_errors}}, epoch giây, số lớn là string). Đánh dấu nhóm "HIỆN CÓ theo tài liệu" và "MỞ RỘNG mục 8/13". Viết type tay tương ứng trong src/types/api.ts và src/types/extended.ts, mỗi type có comment trỏ tới mục trong API_ASSUMPTIONS.md. Backend sau này sẽ làm theo file này, nên viết rõ ràng và nhất quán.
+   b. NẾU ĐÃ CÓ: dùng type generated, tạo src/types/index.ts re-export với tên dễ đọc; API_ASSUMPTIONS.md chỉ liệt kê endpoint mà OpenAPI chưa có.
 5. Viết src/api/client.ts (fetch wrapper: base URL, Bearer token từ memory, parse lỗi thành ApiError{status, code, message, fieldErrors, correlationId, retryAfter}), src/api/errors.ts (map mọi mã lỗi trong OpenAPI + mã lỗi mới ở mục 13 -> thông điệp tiếng Việt và hành động theo bảng mục 7), src/api/idempotency.ts.
 6. src/lib: formatEpochSeconds, BigInt compare helpers, formatBytes, shortHash.
 7. src/config/features.ts theo web/AGENTS.md mục 6.

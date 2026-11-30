@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ReleasePass",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "field_errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array",
+            "title": "Field Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "AUTH_INVALID",
+          "FORBIDDEN",
+          "APPROVER_MISMATCH",
+          "SELF_APPROVAL_FORBIDDEN",
+          "VERSION_CONFLICT",
+          "APPROVAL_CONSUMED",
+          "APPROVAL_REVOKED",
+          "DEVICE_BUSY",
+          "VALIDATION_ERROR",
+          "LOGIN_RATE_LIMITED",
+          "BACKEND_UNAVAILABLE",
+          "BACKUP_IN_PROGRESS",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_KEY_CONFLICT",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "CHALLENGE_SESSION_MISMATCH",
+          "QUOTA_INSUFFICIENT",
+          "QUOTA_RECONCILIATION_REQUIRED",
+          "GRANT_EXPIRED",
+          "GRANT_CANCELLED",
+          "GRANT_ALREADY_ACCEPTED",
+          "QUORUM_NOT_MET",
+          "APPROVAL_GROUP_INVALID",
+          "PROJECT_FROZEN",
+          "COMPARISON_STALE",
+          "PHOTO_TOO_LARGE",
+          "CARD_UPGRADE_REQUIRED",
+          "APK_TOO_LARGE",
+          "APK_POLICY_MISMATCH",
+          "INVALID_STATE",
+          "NOT_FOUND",
+          "HTTP_ERROR"
+        ],
+        "title": "ErrorCode"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "FieldError": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldError"
+      }
+    }
+  }
+}
