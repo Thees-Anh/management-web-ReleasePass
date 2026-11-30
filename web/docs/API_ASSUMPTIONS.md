@@ -165,24 +165,41 @@ QuotaTransaction = {transaction_id:Id,type:GRANT_RECEIVED|APPROVAL_SPENT,card_id
 TransactionQuery = {card_id?:Id,type?:QuotaTransaction.type,status?:QuotaTransaction.status,
                     from?:Epoch,to?:Epoch,cursor?:string,limit?:number}
 ProfileV3 = Profile & {job_title:string|null,photo_sha256:Hash|null,
-                       photo_content_type:"image/jpeg"|"image/png"|null}
+                       photo_content_type:"image/jpeg"|"image/png"|null,
+                       card_status:ACTIVE|REVOKED}
+            # card_status: trạng thái thẻ hiện tại, tách khỏi profile_version để web
+            # hiển thị thẻ đã thu hồi mà không suy ra từ hồ sơ.
 Comparison = {base_deployment_id:Id|null,baseline:Artifact|null,proposed:Artifact,
               permissions_added:string[],permissions_removed:string[],
               policy_warnings:string[],comparison_version:Hash}
 Check = {ok:boolean,reason:string|null}
+Evidence = {descriptor:Descriptor,descriptor_hash:Hash,artifact_sha256:Hash,
+            key_version:number,fingerprint:Hash,sign_counter:Decimal,signature_hex:string}
 Verification = {signature_valid:Check,descriptor_matches_request:Check,artifact_hash_valid:Check,
                 quorum_met:Check,card_key_pin_valid:Check,approval_status:Check,
-                project_frozen:Check,checked_at:Epoch,can_deploy:boolean}
+                project_frozen:Check,checked_at:Epoch,can_deploy:boolean,
+                evidence:Evidence[]}
+            # evidence: một phần tử cho mỗi chữ ký của vòng duyệt hiện tại (1 hoặc 2),
+            # mảng rỗng khi chưa có chữ ký. Không bao giờ chứa private key hay PIN.
 EnvironmentApprovalPolicy = {environment_id:Id,required_approvals:1|2}
 ApprovalPolicy = {project_id:Id,policy_version:number,environments:EnvironmentApprovalPolicy[]}
 ReleaseControl = {project_id:Id,frozen:boolean,version:number,reason:string|null,
-                  changed_by:Id|null,changed_at:Epoch|null}
+                  changed_by:Id|null,changed_by_username?:string,changed_at:Epoch|null}
+            # changed_by_username: tên đăng nhập của changed_by để hiện trên banner khóa
+            # cho mọi thành viên; bỏ qua khi changed_by là null.
 ApprovalGroup = {id:Id,request_id:Id,revision:number,required_count:1|2,signed_count:number,
                  policy_hash:Hash,status:PENDING|PARTIALLY_APPROVED|APPROVED|CONSUMED|INVALIDATED,
                  members:{approver_id:Id,approval_id:Id|null,expires_at:Epoch|null}[],
                  effective:boolean,effective_reasons:string[]}
 ReleaseRequestV2 = ReleaseRequest & {approver_ids:Id[],approval_group_id:Id|null,
-                                     approval_group:ApprovalGroup|null,policy_version:number|null}
+                                     approval_group:ApprovalGroup|null,policy_version:number|null,
+                                     signed_approver_ids:Id[],approval_round_invalidated:boolean}
+            # signed_approver_ids: các approver trong approver_ids đã ký và chữ ký còn hiệu lực
+            #   ở revision hiện tại (dùng cho tiến độ 0/2, 1/2, 2/2).
+            # approval_round_invalidated: true khi vòng duyệt của revision hiện tại đã mất hiệu lực
+            #   (một chữ ký bị hủy/hết hạn/mất quyền, hoặc bị freeze hủy); khi đó không ký hay
+            #   từ chối tiếp được, Developer phải resubmit để tạo revision mới.
+            # Web cũng đọc hai field này (tùy chọn) trên response của API một người.
 DraftV2 = Omit<Draft,approver_id> & {approver_ids:Id[]}
 ```
 
