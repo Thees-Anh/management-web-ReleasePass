@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { authApi } from '@/api/endpoints/extended/phase-one'
+import { authApi } from '@/api/endpoints/phase-one'
 import { useSession } from './session-context'
 
 export function useMe() {

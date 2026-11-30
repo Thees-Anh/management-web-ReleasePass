@@ -1,8 +1,7 @@
 import { apiJson, apiRequest } from '@/api/client'
 import type { Card } from '@/types/phase-one'
-import type { ApprovalRecord, Artifact, History, Member, OffsetPage, Receipt } from '@/types/phase-two'
+import type { ApprovalRecord, Artifact, History, Member, ReceiptPage } from '@/types/phase-two'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, danh mục mục 4, 8 và 13.
 const segment = encodeURIComponent
 
 export const readApi = {
@@ -19,7 +18,7 @@ export const readApi = {
   downloadHistory: (projectId: string) => apiRequest(`/projects/${segment(projectId)}/history.csv`),
   cards: (signal: AbortSignal) => apiJson<Card[]>('/cards', { signal }),
   receipts: (offset: number, limit: number, signal: AbortSignal) =>
-    apiJson<OffsetPage<Receipt>>(`/me/receipt-archives?${new URLSearchParams({
+    apiJson<ReceiptPage>(`/me/receipt-archives?${new URLSearchParams({
       offset: String(offset), limit: String(limit),
     })}`, { signal }),
 }

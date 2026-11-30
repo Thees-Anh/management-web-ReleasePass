@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { projectsApi } from '@/api/endpoints/extended/phase-one'
+import { projectsApi } from '@/api/endpoints/phase-one'
 import { useSession } from '@/auth/session-context'
 import { EpochTime, QueryView } from '@/components/ReadUI'
 import type { Job, Me, ReleaseRequest } from '@/types/phase-one'

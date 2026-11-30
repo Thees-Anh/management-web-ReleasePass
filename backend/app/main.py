@@ -2,9 +2,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from logging import getLogger
 from re import fullmatch
+from typing import Any
 from uuid import uuid4
 
-from anyio import CapacityLimiter
+from anyio import CapacityLimiter, create_task_group, sleep
 from fastapi import FastAPI, Request
 from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi.exceptions import RequestValidationError
@@ -25,6 +26,17 @@ from app.errors import (
     http_error_handler,
     validation_handler,
 )
+from app.routers.accounts import router as accounts_router
+from app.routers.approvals import router as approvals_router
+from app.routers.cards import router as cards_router
+from app.routers.deployments import router as deployments_router
+from app.routers.inventory import router as inventory_router
+from app.routers.profile import router as profile_router
+from app.routers.quota import router as quota_router
+from app.routers.release_controls import router as release_controls_router
+from app.routers.releases import router as releases_router
+from app.routers.verification import router as verification_router
+from app.services.deployments import expire_started_jobs
 from app.services.maintenance import allow_mutation
 
 logger = getLogger(__name__)
@@ -35,17 +47,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = make_engine(settings)
     maintenance_engine = make_engine(settings)
 
+    async def watchdog() -> None:
+        while True:
+            await sleep(min(15, settings.deployment_timeout_seconds))
+            try:
+                await run_in_threadpool(expire_started_jobs, engine, maintenance_engine, settings)
+            except ApiError as exc:
+                if exc.body.code != ErrorCode.BACKUP_IN_PROGRESS:
+                    logger.error("deployment watchdog failed code=%s", exc.body.code)
+            except Exception as exc:
+                logger.error("deployment watchdog failed type=%s", type(exc).__name__)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.mutation_slots = CapacityLimiter(5)
         try:
-            yield
+            async with create_task_group() as tasks:
+                tasks.start_soon(watchdog)
+                try:
+                    yield
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             await run_in_threadpool(maintenance_engine.dispose)
             await run_in_threadpool(engine.dispose)
 
     app = FastAPI(
         title="ReleasePass",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
         lifespan=lifespan,
         responses={
             "default": {"model": ErrorResponse, "description": "API error"},
@@ -106,6 +137,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(accounts_router)
+    app.include_router(inventory_router)
+    app.include_router(releases_router)
+    app.include_router(cards_router)
+    app.include_router(approvals_router)
+    app.include_router(deployments_router)
+    app.include_router(release_controls_router)
+    app.include_router(verification_router)
+    app.include_router(quota_router)
+    app.include_router(profile_router)
+    default_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = default_openapi()
+        commit = schema["paths"]["/runner/jobs/{deployment_id}/commit"]["post"]
+        commit["security"] = [{"HTTPBearer": [], "APIKeyHeader": []}]
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
     return app
 
 

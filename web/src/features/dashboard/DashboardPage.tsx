@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Activity, FileText, ShieldAlert } from 'lucide-react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { cardsApi, projectsApi } from '@/api/endpoints/extended/phase-one'
+import { cardsApi, projectsApi } from '@/api/endpoints/phase-one'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { formatEpochSeconds } from '@/lib/format'
 import { jobLabels, requestLabels, type RequestStatus } from '@/types/phase-one'

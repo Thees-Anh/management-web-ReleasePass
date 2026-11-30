@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { adminApi } from '@/api/endpoints/extended/admin'
+import { adminApi } from '@/api/endpoints/admin'
 import { canReadAudit } from '@/auth/permissions'
 import { CopyField, EmptyState, EpochTime, QueryView, ReadPage, ReadTable } from '@/components/ReadUI'
 import type { Me } from '@/types/phase-one'

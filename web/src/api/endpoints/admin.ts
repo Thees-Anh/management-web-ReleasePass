@@ -1,10 +1,9 @@
 import { apiJson, apiRequest } from '@/api/client'
 import { mutationOptions, type MutationIntent } from '@/api/idempotency'
-import type { ApkPolicy, AuditEvent, CardKey, Runner, User } from '@/types/admin'
+import type { ApkPolicy, AuditEvent, CardKey, Runner, RunnerToken, User } from '@/types/admin'
 import type { Card, Device, Environment, Project, Role } from '@/types/phase-one'
 import type { Member } from '@/types/phase-two'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, mục 4 và 8.
 const segment = encodeURIComponent
 function write<T>(path: string, json: unknown, method = 'POST') {
   return apiJson<T>(path, { method, json })
@@ -26,7 +25,7 @@ export const adminApi = {
   createEnvironment: (id: string, intent: MutationIntent) => create<Environment>(`/projects/${segment(id)}/environments`, intent),
   createDevice: (id: string, intent: MutationIntent) => create<Device>(`/environments/${segment(id)}/devices`, intent),
   runners: (signal: AbortSignal) => apiJson<Runner[]>('/runners', { signal }),
-  createRunner: (intent: MutationIntent) => apiJson<Runner & { token: string }>('/runners', {
+  createRunner: (intent: MutationIntent) => apiJson<RunnerToken>('/runners', {
     method: 'POST', ...mutationOptions(intent), cache: 'no-store',
   }),
   bindRunner: (id: string, runner_id: string) => write<Device>(`/devices/${segment(id)}/runner`, { runner_id }),

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { extendedApi } from '@/api/endpoints/extended/phase-six'
+import { extendedApi } from '@/api/endpoints/phase-six'
 import { createJsonMutationIntent } from '@/api/idempotency'
 import { useSession } from '@/auth/session-context'
 import { EmptyState, EpochTime, QueryView, ReadPage } from '@/components/ReadUI'
@@ -10,7 +10,7 @@ import { useIdempotentMutation } from '@/features/developer/useIdempotentMutatio
 import { ReasonDialog } from '@/features/handoff/ReasonDialog'
 import type { ApprovalPolicy, ReleaseControl } from '@/types/extended'
 import { useQuery } from '@tanstack/react-query'
-import { projectsApi } from '@/api/endpoints/extended/phase-one'
+import { projectsApi } from '@/api/endpoints/phase-one'
 import { useApprovalPolicy, useReleaseControl } from './release-queries'
 import { Unavailable } from './Unavailable'
 

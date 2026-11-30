@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '@/api/client'
-import { extendedApi } from '@/api/endpoints/extended/phase-six'
+import { extendedApi } from '@/api/endpoints/phase-six'
 import { createMutationIntent } from '@/api/idempotency'
 import { useSession } from '@/auth/session-context'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage } from '@/components/ReadUI'
-import { features, isMockMode } from '@/config/features'
+import { features, verificationLab } from '@/config/features'
 import { MutationFeedback } from '@/features/developer/MutationFeedback'
 import { useIdempotentMutation } from '@/features/developer/useIdempotentMutation'
 import { apkFileError } from '@/features/developer/validation'
@@ -79,7 +79,7 @@ function VerificationContent({ requestId }: { requestId: string }) {
       void client.invalidateQueries({ queryKey: ['verification', requestId] })
     }}>Tải lại kiểm chứng</button>
     <QueryView query={query}>{(result) => <VerificationResult result={sample ?? result} title={sample ? 'Kết quả trên bản sao thử' : 'Kết quả kiểm chứng'} />}</QueryView>
-    {import.meta.env.DEV && isMockMode && <VerificationTest requestId={requestId} onResult={setSample} />}
+    {verificationLab && <VerificationTest requestId={requestId} onResult={setSample} />}
   </ReadPage>
 }
 

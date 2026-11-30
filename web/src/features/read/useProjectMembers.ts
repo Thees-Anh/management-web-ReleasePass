@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { readApi } from '@/api/endpoints/extended/phase-two'
+import { readApi } from '@/api/endpoints/phase-two'
 import { features } from '@/config/features'
 
 export function useProjectMembers(projectId: string) {

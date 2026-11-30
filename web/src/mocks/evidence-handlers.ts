@@ -28,9 +28,14 @@ export async function comparisonFor(item: ReleaseRequest): Promise<Comparison | 
 }
 
 export const signedDescriptors = new Map<string, Verification['evidence'][number]['descriptor']>()
-export function descriptorFor(item: ReleaseRequest, hash: string, compare?: Comparison) {
+export function descriptorFor(item: ReleaseRequest, hash: string, compare?: Comparison, proof?: Pick<Verification['evidence'][number]['descriptor'], 'approver_user_id' | 'card_id' | 'key_version' | 'expires_at'>): Verification['evidence'][number]['descriptor'] {
   const group = groupFor(item)
-  return { request_id: item.id, project_id: item.project_id, revision: item.revision, action: item.action,
+  const artifact = artifactOf(item.artifact_id)
+  return { domain: 'releasepass.decision.v1', challenge_id: item.id, nonce: '00'.repeat(32),
+    artifact_id: item.artifact_id, package_name: artifact?.package_name ?? '',
+    version_code: artifact?.version_code ?? '0', certificate_sha256: artifact?.certificate_sha256 ?? '',
+    approver_user_id: item.approver_id ?? '', card_id: '', key_version: 1, expires_at: now() + 300,
+    ...proof, request_id: item.id, project_id: item.project_id, revision: item.revision, action: item.action,
     device_id: item.device_id, environment_id: item.environment_id, artifact_sha256: hash,
     base_deployment_id: compare?.base_deployment_id ?? item.base_deployment_id,
     comparison_version: compare?.comparison_version, policy_hash: group?.policy_hash, approval_group_id: group?.id }
@@ -46,7 +51,9 @@ async function verificationFor(item: ReleaseRequest, supplied?: ArrayBuffer): Pr
   let actual = supplied
   if (!actual && current && apkAssets[current.file]) actual = await (await fetch(apkAssets[current.file])).arrayBuffer()
   const evidence = signed.map((entry) => ({
-    descriptor: signedDescriptors.get(entry.id) ?? descriptorFor(item, artifact?.sha256 ?? ''),
+    descriptor: signedDescriptors.get(entry.id) ?? descriptorFor(item, artifact?.sha256 ?? '', undefined, {
+      approver_user_id: entry.approver_id, card_id: entry.card_id, key_version: entry.key_version, expires_at: entry.expires_at,
+    }),
     descriptor_hash: entry.descriptor_hash, artifact_sha256: artifact?.sha256 ?? '',
     key_version: entry.key_version, fingerprint: cards.find(({ id }) => id === entry.card_id)?.fingerprint ?? '',
     sign_counter: entry.sign_counter, signature_hex: entry.signature_hex,
@@ -68,7 +75,7 @@ async function verificationFor(item: ReleaseRequest, supplied?: ArrayBuffer): Pr
     approval_status: check(group ? group.effective : signed.some((approval) => effectiveApproval(approval, item)), 'Quyền triển khai chưa có hiệu lực.'),
     project_frozen: check(!controlFor(item.project_id).frozen, 'Dự án đang khóa phát hành.'),
   }
-  return { ...results, checked_at: now(), can_deploy: Object.values(results).every(({ ok }) => ok), evidence }
+  return { ...results, checked_at: now(), can_deploy: !supplied && Object.values(results).every(({ ok }) => ok), evidence }
 }
 
 function requestRead(request: Request, id: string, read: (item: ReleaseRequest) => Promise<Response>) {

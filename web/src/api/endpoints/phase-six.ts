@@ -1,9 +1,8 @@
 import { apiJson, apiRequest } from '@/api/client'
 import { mutationOptions, type MutationIntent } from '@/api/idempotency'
-import type { ApprovalGroup, ApprovalPolicy, Comparison, CursorPage, Grant, Profile, Quota, ReleaseControl, Transaction, Verification } from '@/types/extended'
+import type { ApprovalGroup, ApprovalPolicy, Comparison, Grant, GrantPage, Profile, Quota, ReleaseControl, TransactionPage, Verification } from '@/types/extended'
 import type { Job, ReleaseRequest } from '@/types/phase-one'
 
-// ASSUMPTION: web/docs/API_ASSUMPTIONS.md, mục 13.
 const id = encodeURIComponent
 function get<T>(path: string, signal: AbortSignal) { return apiJson<T>(path, { signal }) }
 function write<T>(path: string, intent: MutationIntent, method = 'POST') {
@@ -14,8 +13,8 @@ export const extendedApi = {
   profile: (signal: AbortSignal) => get<Profile>('/me/profile', signal),
   photo: async (signal: AbortSignal) => (await apiRequest('/me/profile/photo', { signal, cache: 'no-store' })).blob(),
   quota: (signal: AbortSignal) => get<Quota>('/me/quota', signal),
-  grants: (card: string, query: URLSearchParams, signal: AbortSignal) => get<CursorPage<Grant>>(`/cards/${id(card)}/quota-grants?${query}`, signal),
-  transactions: (query: URLSearchParams, signal: AbortSignal) => get<CursorPage<Transaction>>(`/me/quota-transactions?${query}`, signal),
+  grants: (card: string, query: URLSearchParams, signal: AbortSignal) => get<GrantPage>(`/cards/${id(card)}/quota-grants?${query}`, signal),
+  transactions: (query: URLSearchParams, signal: AbortSignal) => get<TransactionPage>(`/me/quota-transactions?${query}`, signal),
   createGrant: (card: string, intent: MutationIntent) => write<Grant>(`/cards/${id(card)}/quota-grants`, intent),
   cancelGrant: (grant: string, intent: MutationIntent) => write<Grant>(`/quota-grants/${id(grant)}/cancel`, intent),
   comparison: (request: string, signal: AbortSignal) => get<Comparison>(`/release-requests/${id(request)}/comparison`, signal),

@@ -5,7 +5,7 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig(({ mode }) => ({
-  define: mode === 'mock' ? { 'import.meta.env.VITE_API_MODE': JSON.stringify('mock') } : {},
+  define: ['mock', 'real'].includes(mode) ? { 'import.meta.env.VITE_API_MODE': JSON.stringify(mode) } : {},
   plugins: [react(), tailwindcss()],
   assetsInclude: ['**/*.apk'],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

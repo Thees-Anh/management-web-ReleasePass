@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DeploymentActions } from '@/features/handoff/DeploymentActions'
 import { pollAllowed } from '@/features/handoff/polling'
-import { projectsApi } from '@/api/endpoints/extended/phase-one'
+import { projectsApi } from '@/api/endpoints/phase-one'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable, StatusBadge } from '@/components/ReadUI'
 import type { Device, Environment, Me, Project } from '@/types/phase-one'
 

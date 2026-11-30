@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError } from '@/api/client'
-import { extendedApi } from '@/api/endpoints/extended/phase-six'
+import { extendedApi } from '@/api/endpoints/phase-six'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '@/api/client'
 import { useSession } from '@/auth/session-context'

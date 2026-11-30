@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, observeApiErrors, setAccessToken } from '@/api/client'
-import { authApi } from '@/api/endpoints/extended/phase-one'
+import { authApi } from '@/api/endpoints/phase-one'
 import { SessionContext } from './session-context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {

@@ -2,7 +2,7 @@ import { refreshOnFreeze, useReleaseControl } from '@/features/extended/release-
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
-import { developerApi, type RequestAction } from '@/api/endpoints/extended/developer'
+import { developerApi, type RequestAction } from '@/api/endpoints/developer'
 import { createJsonMutationIntent } from '@/api/idempotency'
 import { canEditDraft, canResubmit, canSubmit, canWithdraw } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
@@ -55,7 +55,7 @@ export function RequestActions({ request, user, projectName, hasEffectiveApprova
   const buttons: { action: RequestAction; label: string; visible: boolean }[] = [
     { action: 'submit', label: 'Gửi duyệt', visible: canSubmit(user, request) },
     { action: 'withdraw', label: 'Rút yêu cầu', visible: canWithdraw(user, request) },
-    { action: 'resubmit', label: 'Gửi lại', visible: hasEffectiveApproval === false && canResubmit(user, { ...request, approval_round_invalidated: request.approval_round_invalidated || roundInvalid }, false) },
+    { action: 'resubmit', label: 'Gửi lại', visible: hasEffectiveApproval === false && canResubmit(user, { ...request, approval_round_invalidated: request.approval_round_invalidated || roundInvalid === true }, false) },
   ]
 
   return <>

@@ -1,4 +1,4 @@
-import { extendedApi } from '@/api/endpoints/extended/phase-six'
+import { extendedApi } from '@/api/endpoints/phase-six'
 import { FrozenBanner } from '@/features/extended/FrozenBanner'
 import { GroupProgress } from '@/features/extended/GroupProgress'
 import { Link } from 'react-router-dom'
@@ -8,8 +8,8 @@ import { ApprovalActions } from '@/features/handoff/ApprovalActions'
 import { pollAllowed } from '@/features/handoff/polling'
 import { RequestActions } from '@/features/developer/RequestActions'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { projectsApi } from '@/api/endpoints/extended/phase-one'
-import { readApi } from '@/api/endpoints/extended/phase-two'
+import { projectsApi } from '@/api/endpoints/phase-one'
+import { readApi } from '@/api/endpoints/phase-two'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable, StatusBadge } from '@/components/ReadUI'
 import type { Me, ReleaseRequest } from '@/types/phase-one'
 import { actionLabels } from './request-labels'
@@ -18,7 +18,8 @@ import { useProjectMembers } from './useProjectMembers'
 export function RequestPage({ request, user, projectName = request.project_id }: { request: ReleaseRequest; user?: Me; projectName?: string }) {
   const { id, project_id: projectId } = request
   const client = useQueryClient()
-  const [polling, setPolling] = useState(false)
+  const [handoffPolling, setPolling] = useState(false)
+  const polling = !!user && (handoffPolling || ['PENDING_APPROVAL', 'PARTIALLY_APPROVED'].includes(request.status))
   const memberName = useProjectMembers(projectId)
   const artifact = useQuery({
     queryKey: ['artifact', request.artifact_id],

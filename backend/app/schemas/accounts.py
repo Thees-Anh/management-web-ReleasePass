@@ -1,0 +1,66 @@
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+
+from app.models.accounts import Role
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Credentials(Input):
+    username: Name
+    password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class LoginResult(BaseModel):
+    token: str
+    expires_at: int
+
+
+class UserView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    username: str
+    active: bool
+    is_admin: bool
+
+
+class UserState(Input):
+    active: bool
+
+
+class ProjectInput(Input):
+    name: Name
+
+
+class ProjectView(ProjectInput):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+
+
+class MembershipInput(Input):
+    user_id: str
+    role: Role
+
+
+class MembershipView(BaseModel):
+    project_id: str
+    project_name: str
+    role: Role
+
+
+class MemberView(BaseModel):
+    id: str
+    username: str
+    display_name: str | None = None
+    roles: list[Role]
+
+
+class MeView(UserView):
+    memberships: list[MembershipView]

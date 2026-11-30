@@ -1,13 +1,14 @@
 export const isMockMode = import.meta.env.VITE_API_MODE === 'mock'
+export const verificationLab = import.meta.env.DEV && (isMockMode || import.meta.env.VITE_VERIFICATION_LAB === 'true')
 
 export const features = {
-  members: isMockMode,
-  profileV3: isMockMode,
-  quota: isMockMode,
-  quotaGrants: isMockMode,
-  apkCompare: isMockMode,
-  verification: isMockMode,
-  dualApproval: isMockMode,
-  releaseFreeze: isMockMode,
-  runnerList: isMockMode,
+  members: true,
+  profileV3: true,
+  quota: true,
+  quotaGrants: true,
+  apkCompare: true,
+  verification: true,
+  dualApproval: true,
+  releaseFreeze: true,
+  runnerList: true,
 } as const
