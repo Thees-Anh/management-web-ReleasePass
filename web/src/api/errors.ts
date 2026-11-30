@@ -1,0 +1,43 @@
+import type { ApiErrorCode } from '@/types'
+
+const guidance = {
+  AUTH_INVALID: ['Phiên đăng nhập không hợp lệ hoặc đã hết hạn.', 'Đăng nhập lại.'],
+  FORBIDDEN: ['Bạn không có quyền thực hiện thao tác này.', 'Kiểm tra quyền truy cập.'],
+  APPROVER_MISMATCH: ['Bạn không phải người duyệt được chỉ định.', 'Kiểm tra người được giao duyệt.'],
+  SELF_APPROVAL_FORBIDDEN: ['Bạn không thể duyệt yêu cầu do mình tạo.', 'Chọn người duyệt khác.'],
+  VERSION_CONFLICT: ['Dữ liệu đã thay đổi.', 'Tải lại dữ liệu trước khi thao tác.'],
+  APPROVAL_CONSUMED: ['Lượt duyệt đã được sử dụng.', 'Tải lại trạng thái triển khai.'],
+  APPROVAL_REVOKED: ['Lượt duyệt đã bị hủy.', 'Tải lại trạng thái yêu cầu.'],
+  DEVICE_BUSY: ['Thiết bị đang có một lượt triển khai.', 'Kiểm tra và đối soát lượt hiện tại.'],
+  VALIDATION_ERROR: ['Một số trường chưa hợp lệ.', 'Kiểm tra các trường được đánh dấu.'],
+  LOGIN_RATE_LIMITED: ['Bạn đã thử đăng nhập quá nhiều lần.', 'Chờ hết thời gian giới hạn rồi thử lại.'],
+  BACKEND_UNAVAILABLE: ['Không thể xác nhận kết quả từ máy chủ.', 'Giữ mã yêu cầu và dùng lại key khi thử cùng thao tác.'],
+  BACKUP_IN_PROGRESS: ['Hệ thống đang sao lưu.', 'Chờ hết thời gian bảo trì rồi tải lại.'],
+  IDEMPOTENCY_KEY_REQUIRED: ['Yêu cầu thiếu mã chống gửi trùng hợp lệ.', 'Tải lại trang rồi thử lại.'],
+  IDEMPOTENCY_KEY_CONFLICT: ['Mã chống gửi trùng đã gắn với dữ liệu khác.', 'Kiểm tra kết quả trước khi tạo thao tác mới.'],
+  IDEMPOTENCY_IN_PROGRESS: ['Yêu cầu đang được xử lý.', 'Chờ rồi thử lại với cùng mã và dữ liệu.'],
+  CHALLENGE_SESSION_MISMATCH: ['Phiên đăng nhập không khớp với phiên tạo thử thách.', 'Mở yêu cầu trong app bằng phiên của bạn.'],
+  QUOTA_INSUFFICIENT: ['Không đủ lượt ký.', 'Đề nghị cấp thêm hạn mức.'],
+  QUOTA_RECONCILIATION_REQUIRED: ['Hạn mức cần được đối soát.', 'Mở app hoặc liên hệ quản trị viên để đối soát.'],
+  GRANT_EXPIRED: ['Khoản cấp hạn mức đã hết hạn.', 'Tải lại danh sách khoản cấp.'],
+  GRANT_CANCELLED: ['Khoản cấp hạn mức đã bị hủy.', 'Tải lại danh sách khoản cấp.'],
+  GRANT_ALREADY_ACCEPTED: ['Khoản cấp hạn mức đã được nhận.', 'Tải lại số dư và lịch sử.'],
+  QUORUM_NOT_MET: ['Yêu cầu chưa có đủ chữ ký duyệt.', 'Kiểm tra tiến độ duyệt.'],
+  APPROVAL_GROUP_INVALID: ['Nhóm duyệt không còn hiệu lực.', 'Tải lại yêu cầu và kiểm tra từng lượt duyệt.'],
+  PROJECT_FROZEN: ['Dự án đang khóa phát hành.', 'Tải lại trạng thái khóa dự án.'],
+  COMPARISON_STALE: ['Kết quả so sánh APK đã thay đổi.', 'Tải lại và xem bản so sánh mới.'],
+  PHOTO_TOO_LARGE: ['Ảnh vượt giới hạn cho phép.', 'Dùng ảnh có dung lượng và kích thước phù hợp.'],
+  CARD_UPGRADE_REQUIRED: ['Thẻ cần được nâng cấp.', 'Liên hệ quản trị viên thẻ.'],
+  APK_TOO_LARGE: ['APK vượt giới hạn 100 MiB.', 'Chọn tệp nhỏ hơn.'],
+  APK_POLICY_MISMATCH: ['APK không khớp chính sách dự án.', 'Kiểm tra package và chứng chỉ ký.'],
+  INVALID_STATE: ['Trạng thái hiện tại không cho phép thao tác.', 'Tải lại dữ liệu.'],
+  NOT_FOUND: ['Không tìm thấy dữ liệu yêu cầu.', 'Kiểm tra đường dẫn hoặc tải lại danh sách.'],
+  HTTP_ERROR: ['Yêu cầu không thành công.', 'Kiểm tra lại và thử sau.'],
+} satisfies Record<ApiErrorCode, [message: string, action: string]>
+
+export function getErrorGuidance(code: string) {
+  const [message, action] = Object.hasOwn(guidance, code)
+    ? guidance[code as keyof typeof guidance]
+    : guidance.HTTP_ERROR
+  return { message, action }
+}

@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #1e293b;
+  --card: #ffffff;
+  --card-foreground: #1e293b;
+  --primary: #047857;
+  --primary-foreground: #ffffff;
+  --muted: #eaeff3;
+  --muted-foreground: #475569;
+  --border: #e2e8f0;
+  --ring: #047857;
+  --destructive: #b91c1c;
+}
+
+@theme inline {
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+}
+
+@layer base {
+  body { @apply bg-background font-sans text-foreground; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+}
+
+@layer components {
+  .panel { @apply rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6; }
+  .section-title { @apply flex items-center gap-2 text-lg font-semibold tracking-tight; }
+  .section-title svg { @apply shrink-0 text-primary; }
+}
+
+@layer components {
+  .read-table th, .read-table td { @apply px-4 py-3 align-middle; }
+  .read-table tbody tr { @apply bg-white hover:bg-slate-50; }
+  .read-button { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3 text-sm font-semibold text-primary hover:bg-muted disabled:cursor-default disabled:opacity-60; }
+  .read-select { @apply min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm; }
+  .read-link { @apply inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4; }
+}

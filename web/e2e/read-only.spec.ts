@@ -1,0 +1,32 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+
+test('downloads the sample APK and authenticated project CSV', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Tên đăng nhập').fill('aud1')
+  await page.getByLabel('Mật khẩu').fill('releasepass-demo')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
+
+  await nav.getByRole('link', { name: 'Kho APK' }).click()
+  const fixturesUrl = new URL('../../backend/tests/fixtures/apk/fixtures.json', import.meta.url)
+  const [item] = JSON.parse(await readFile(fixturesUrl, 'utf8')) as { version_name: string; sha256: string }[]
+  const row = page.getByRole('row').filter({ hasText: item.version_name })
+  const apkRequest = page.waitForRequest((request) => /\/api\/artifacts\/[^/]+\/download$/.test(request.url()))
+  const apkDownload = page.waitForEvent('download')
+  await row.getByRole('button', { name: 'Tải APK' }).click()
+  const apk = await apkDownload
+  expect(await apk.failure()).toBeNull()
+  expect((await (await apkRequest).allHeaders()).authorization).toMatch(/^Bearer /)
+  expect(createHash('sha256').update(await readFile(await apk.path())).digest('hex')).toBe(item.sha256)
+
+  await nav.getByRole('link', { name: 'Lịch sử và rollback' }).click()
+  const csvRequest = page.waitForRequest((request) => request.url().endsWith('/history.csv'))
+  const csvDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Tải CSV' }).click()
+  const csv = await csvDownload
+  expect(await csv.failure()).toBeNull()
+  expect((await (await csvRequest).allHeaders()).authorization).toMatch(/^Bearer /)
+  expect(await readFile(await csv.path(), 'utf8')).toContain(item.sha256)
+})

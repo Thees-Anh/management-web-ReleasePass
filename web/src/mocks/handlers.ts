@@ -1,0 +1,665 @@
+import { maintenanceHandlers } from './maintenance'
+import { extendedErrorHandlers } from './error-fixtures'
+import { controlHandlers, freezeError } from './control-handlers'
+import { comparisonFor, descriptorFor, signedDescriptors } from './evidence-handlers'
+import { approverIds, beginRound, controlFor, currentDeployment, groupFor, requiredFor } from './release-state'
+import { signQuotaError, spendQuota } from './quota-handlers'
+import { isAssignedApprover } from '@/auth/permissions'
+import { evidenceHandlers } from './evidence-handlers'
+import { quotaHandlers, simulateGrant } from './quota-handlers'
+import { extendedHandlers } from './extended-handlers'
+import { adminHandlers, apkPolicies, cardDetailHandler, checkPassword } from './admin-handlers'
+import { authenticated, canRead, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions, token } from './http'
+import type { ApprovalRecord } from '@/types/phase-two'
+import { http, HttpResponse } from 'msw'
+import { z } from 'zod'
+import { canCancelApproval, canEditDraft, canEmergencyRevoke, canMarkUnknown, canReject, canResubmit, canSign, canSubmit, canWithdraw, hasProjectRole } from '@/auth/permissions'
+import { maxApkBytes } from '@/features/developer/validation'
+import type { HealthResponse } from '@/types'
+import type { Job, Me, ReleaseRequest } from '@/types/phase-one'
+import { apkAssets } from './apk-assets'
+import { accounts, approvals, cards, devices, environments, mockArtifacts, mockPassword, jobs, projects, receipts, requests, revocations } from './seed'
+
+const attempts = new Map<string, number[]>()
+
+export const handlers = [
+  ...maintenanceHandlers,
+  ...adminHandlers,
+  ...extendedHandlers,
+  ...quotaHandlers,
+  ...evidenceHandlers,
+  ...controlHandlers,
+  ...extendedErrorHandlers,
+  http.get('/api/health', ({ request }) =>
+    HttpResponse.json<HealthResponse>({ status: 'ok' }, { headers: responseHeaders(request) })),
+  http.post('/api/auth/login', async ({ request }) => {
+    const body: unknown = await request.json().catch(() => null)
+    if (typeof body !== 'object' || body === null || !('username' in body) || typeof body.username !== 'string'
+      || !('password' in body) || typeof body.password !== 'string') {
+      return failure(request, 422, 'VALIDATION_ERROR', 'Dữ liệu đăng nhập không hợp lệ.')
+    }
+    const name = body.username
+    const windowSeconds = 900
+    const timestamp = now()
+    const recent = (attempts.get(name) ?? []).filter((at) => at + windowSeconds > timestamp)
+    if (recent.length >= 5) {
+      return failure(request, 429, 'LOGIN_RATE_LIMITED', 'Thử lại sau.', {
+        'Retry-After': String(recent[0] + windowSeconds - timestamp),
+      })
+    }
+    const user = accounts.find((item) => item.username === name && item.active)
+    if (!user || !(await checkPassword(user.id, body.password, mockPassword))) {
+      attempts.set(name, [...recent, timestamp])
+      return failure(request, 401, 'AUTH_INVALID', 'Thông tin đăng nhập không hợp lệ.')
+    }
+    attempts.delete(name)
+    const sessionToken = crypto.randomUUID()
+    const expires = timestamp + 28800
+    sessions.set(sessionToken, { user, expires })
+    return HttpResponse.json({ token: sessionToken, expires_at: expires }, { headers: responseHeaders(request) })
+  }),
+  http.post('/api/auth/logout', ({ request }) => authenticated(request, () => {
+    sessions.delete(token(request))
+    return new HttpResponse(null, { status: 204, headers: responseHeaders(request) })
+  })),
+  http.get('/api/me', ({ request }) => authenticated(request, (user) =>
+    HttpResponse.json(user, { headers: responseHeaders(request) }))),
+  http.get('/api/projects', ({ request }) => authenticated(request, (user) =>
+    HttpResponse.json(projects.filter((project) => canRead(user, project.id)), { headers: responseHeaders(request) }))),
+  http.get('/api/release-requests', ({ request }) => {
+    const projectId = new URL(request.url).searchParams.get('project_id')
+    if (!projectId) return authenticated(request, () => failure(request, 422, 'VALIDATION_ERROR', 'Thiếu project_id.'))
+    return projectResponse(request, projectId, () => requests.filter((item) => item.project_id === projectId))
+  }),
+  http.get('/api/release-requests/:id', ({ request, params }) => {
+    const item = requests.find(({ id }) => id === params.id)
+    return projectResponse(request, item?.project_id ?? '', () => item)
+  }),
+  http.get('/api/projects/:id/environments', ({ request, params }) => {
+    const id = String(params.id)
+    return projectResponse(request, id, () => environments.filter((item) => item.project_id === id))
+  }),
+  http.get('/api/environments/:id/devices', ({ request, params }) => {
+    const environment = environments.find(({ id }) => id === params.id)
+    return projectResponse(request, environment?.project_id ?? '',
+      () => environment && devices.filter((item) => item.environment_id === environment.id))
+  }),
+  http.get('/api/devices/:id/deployments', ({ request, params }) => {
+    const device = devices.find(({ id }) => id === params.id)
+    const environment = environments.find(({ id }) => id === device?.environment_id)
+    return projectResponse(request, environment?.project_id ?? '', () => {
+      if (!device) return undefined
+      return { current_deployment_id: currentDeployment(device.id)?.id ?? null, jobs: jobs.filter((job) => job.device_id === device.id) }
+    })
+  }),
+  http.get('/api/cards/:kind-notices', ({ request }) => {
+    const kind = new URL(request.url).pathname.endsWith('key-notices') ? 'key' : 'pin'
+    return authenticated(request, (user) => HttpResponse.json(
+      cards.filter((card) => (user.is_admin || card.owner_id === user.id)
+        && (kind === 'key' ? card.key_status : card.pin_status) !== 'VALID'),
+      { headers: responseHeaders(request) },
+    ))
+  }),
+  http.post('/api/v2/release-requests', ({ request }) => saveDraft(request, undefined, true)),
+  http.put('/api/v2/release-requests/:id', ({ request, params }) => saveDraft(request, String(params.id), true)),
+  http.post('/api/v2/rollback-requests', ({ request }) => createRollback(request, true)),
+  http.post('/api/v2/deployments/prepare', ({ request }) => prepareDeployment(request, true)),
+  http.post('/api/artifacts', ({ request }) => uploadArtifact(request)),
+  http.post('/api/release-requests', ({ request }) => saveDraft(request)),
+  http.put('/api/release-requests/:id', ({ request, params }) => saveDraft(request, String(params.id))),
+  http.post('/api/release-requests/:id/submit', ({ request, params }) => transition(request, String(params.id), 'submit')),
+  http.post('/api/release-requests/:id/withdraw', ({ request, params }) => transition(request, String(params.id), 'withdraw')),
+  http.post('/api/release-requests/:id/resubmit', ({ request, params }) => transition(request, String(params.id), 'resubmit')),
+  http.post('/api/rollback-requests', ({ request }) => createRollback(request)),
+  http.get('/api/artifacts', ({ request }) => {
+    const projectId = new URL(request.url).searchParams.get('project_id')
+    if (!projectId) return authenticated(request, () => failure(request, 422, 'VALIDATION_ERROR', 'Thiếu project_id.'))
+    return projectResponse(request, projectId, () => mockArtifacts.map(({ artifact }) => artifact)
+      .filter((artifact) => artifact.project_id === projectId))
+  }),
+  http.get('/api/artifacts/:id', ({ request, params }) => {
+    const item = mockArtifacts.find(({ artifact }) => artifact.id === params.id)?.artifact
+    return projectResponse(request, item?.project_id ?? '', () => item)
+  }),
+  http.get('/api/artifacts/:id/download', ({ request, params }) => {
+    const item = mockArtifacts.find(({ artifact }) => artifact.id === params.id)
+    return authenticated(request, async (user) => {
+      if (!canRead(user, item?.artifact.project_id ?? '')) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc dự án.')
+      if (!item) return failure(request, 404, 'NOT_FOUND', 'Không tìm thấy APK.')
+      const bytes = uploadedBytes.get(item.artifact.id) ?? await (await fetch(apkAssets[item.file])).arrayBuffer()
+      return new HttpResponse(bytes, { headers: responseHeaders(request, { 'Content-Type': 'application/octet-stream' }) })
+    })
+  }),
+  http.get('/api/projects/:id/members', ({ request, params }) => {
+    const id = String(params.id)
+    return projectResponse(request, id, () => accounts.filter((user) => user.active).flatMap((user) => {
+      const roles = user.memberships.filter((item) => item.project_id === id).map((item) => item.role)
+      return roles.length ? [{ id: user.id, username: user.username, display_name: null, roles }] : []
+    }))
+  }),
+  http.get('/api/release-requests/:id/approvals', ({ request, params }) => {
+    const item = requests.find(({ id }) => id === params.id)
+    return projectResponse(request, item?.project_id ?? '', () =>
+      item && approvals.filter((approval) => approval.request_id === item.id).map(approvalView))
+  }),
+  http.post('/api/release-requests/:id/reject', ({ request, params }) => rejectRequest(request, String(params.id))),
+  http.post('/api/deployments/prepare', ({ request }) => prepareDeployment(request)),
+  http.get('/api/deployments/:id', ({ request, params }) => {
+    const item = jobs.find(({ id }) => id === params.id)
+    return projectResponse(request, requestFor(item)?.project_id ?? '', () => item)
+  }),
+  http.post('/api/approvals/:id/emergency-revoke', ({ request, params }) => emergencyRevoke(request, String(params.id))),
+  http.post('/api/deployments/:id/mark-unknown', ({ request, params }) => markUnknown(request, String(params.id))),
+  ...(import.meta.env.DEV ? [http.post('/api/mock/handoff/:kind/:id', ({ request, params }) =>
+    simulateHandoff(request, String(params.kind), String(params.id)))] : []),
+  http.get('/api/projects/:id/history', ({ request, params }) => {
+    const id = String(params.id)
+    return projectResponse(request, id, () => projectHistory(id))
+  }),
+  http.get('/api/projects/:id/history.csv', ({ request, params }) => {
+    const id = String(params.id)
+    return authenticated(request, (user) => {
+      if (!canRead(user, id)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền xuất lịch sử.')
+      if (!projects.some((project) => project.id === id)) return failure(request, 404, 'NOT_FOUND', 'Không tìm thấy dự án.')
+      const rows = projectHistory(id).deployments.map((job) =>
+        [job.id, job.request_id, job.status, job.installed_sha256 ?? '', job.observed_version_code ?? ''].join(','))
+      const header = 'deployment_id,request_id,status,installed_sha256,observed_version_code'
+      return new HttpResponse([header, ...rows].join('\r\n') + '\r\n', {
+        headers: responseHeaders(request, { 'Content-Type': 'text/csv; charset=utf-8' }),
+      })
+    })
+  }),
+  http.get('/api/cards', ({ request }) => authenticated(request, (user) =>
+    HttpResponse.json(cards.filter((card) => user.is_admin || card.owner_id === user.id), { headers: responseHeaders(request) }))),
+  cardDetailHandler,
+  http.get('/api/me/receipt-archives', ({ request }) => authenticated(request, (user) => {
+    const query = new URL(request.url).searchParams
+    const offset = Number(query.get('offset') ?? 0)
+    const limit = Number(query.get('limit') ?? 10)
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return failure(request, 422, 'VALIDATION_ERROR', 'Tham số phân trang không hợp lệ.')
+    }
+    const items = receipts.filter((receipt) => cards.some((card) => card.id === receipt.card_id && card.owner_id === user.id))
+    return HttpResponse.json({ items: items.slice(offset, offset + limit), offset, limit, total: items.length },
+      { headers: responseHeaders(request) })
+  })),
+]
+
+function projectHistory(projectId: string) {
+  const scopedRequests = requests.filter((item) => item.project_id === projectId)
+  const scopedApprovals = approvals.filter((approval) => scopedRequests.some((item) => item.id === approval.request_id)).map(approvalView)
+  return {
+    requests: scopedRequests,
+    approvals: scopedApprovals,
+    deployments: jobs.filter((job) => scopedRequests.some((item) => item.id === job.request_id)),
+    revocations: revocations.filter((item) => scopedApprovals.some((approval) => approval.id === item.approval_id)),
+  }
+}
+
+const uploadedBytes = new Map<string, ArrayBuffer>()
+
+const draftSchema = z.object({
+  project_id: z.uuid(), artifact_id: z.uuid(), environment_id: z.uuid(), device_id: z.uuid(),
+  approver_id: z.uuid(), reason: z.string().trim().min(1, 'Nhập lý do.'),
+})
+const draftV2 = draftSchema.omit({ approver_id: true }).extend({ approver_ids: z.array(z.uuid()).min(1).max(2) })
+const rollbackV2 = draftV2.pick({ approver_ids: true, reason: true }).extend({ target_deployment_id: z.uuid() })
+const revisionSchema = z.object({ revision: z.number().int().positive() })
+const rollbackSchema = draftSchema.pick({ approver_id: true, reason: true }).extend({ target_deployment_id: z.uuid() })
+
+function approverError(request: Request, user: Me, projectId: string, approverId: string) {
+  if (user.id === approverId) return failure(request, 403, 'SELF_APPROVAL_FORBIDDEN', 'Không thể tự duyệt.')
+  const approver = accounts.find((account) => account.id === approverId)
+  return !approver || !hasProjectRole(approver, projectId, 'APPROVER')
+    ? failure(request, 403, 'APPROVER_MISMATCH', 'Người được chỉ định không có quyền duyệt.') : null
+}
+
+function invalidDraft(request: Request, user: Me, data: z.infer<typeof draftSchema>) {
+  const { project_id, artifact_id, environment_id, device_id, approver_id } = data
+  if (!mockArtifacts.some(({ artifact }) => artifact.id === artifact_id && artifact.project_id === project_id)) {
+    return invalidField(request, 'artifact_id', 'APK không thuộc dự án.')
+  }
+  if (!environments.some((item) => item.id === environment_id && item.project_id === project_id)) {
+    return invalidField(request, 'environment_id', 'Môi trường không thuộc dự án.')
+  }
+  if (!devices.some((item) => item.id === device_id && item.environment_id === environment_id)) {
+    return invalidField(request, 'device_id', 'Thiết bị không thuộc môi trường đã chọn.')
+  }
+  return approverError(request, user, project_id, approver_id)
+}
+
+function developerError(request: Request, user: Me, projectId: string) {
+  return hasProjectRole(user, projectId, 'DEVELOPER') ? null
+    : failure(request, 403, 'FORBIDDEN', 'Cần vai trò Developer của dự án.')
+}
+
+function newRequest(data: z.infer<typeof draftSchema> & { approver_ids?: string[] }, user: Me, rollback?: { target: string; base: string }): ReleaseRequest {
+  const timestamp = now()
+  return {
+    ...data, id: crypto.randomUUID(), release_id: crypto.randomUUID(), requester_id: user.id,
+    status: 'DRAFT', revision: 1, action: rollback ? 'ROLLBACK' : 'RELEASE',
+    target_deployment_id: rollback?.target ?? null, base_deployment_id: rollback?.base ?? null,
+    created_at: timestamp, updated_at: timestamp,
+  }
+}
+
+function respondRequest(request: Request, item: ReleaseRequest, status = 200) {
+  return HttpResponse.json(item, { status, headers: responseHeaders(request) })
+}
+
+function saveDraft(request: Request, id?: string, v2 = false) {
+  return authenticated(request, (user) => mutation(request, user, (v2 ? '/v2' : '') + (id ? '/release-requests/:id' : '/release-requests'), (bytes) => {
+    const body = readableJson(bytes)
+    const result = (v2 ? draftV2 : draftSchema).safeParse(body)
+    if (!result.success) return invalidFields(request, result.error)
+    const ids = 'approver_ids' in result.data ? result.data.approver_ids : [result.data.approver_id]
+    const data = { ...result.data, approver_id: ids[0], approver_ids: v2 ? ids : undefined }
+    const index = id ? requests.findIndex((item) => item.id === id) : -1
+    const existing = requests[index]
+    if (id) {
+      if (!existing || existing.requester_id !== user.id || existing.project_id !== data.project_id) {
+        return failure(request, 403, 'FORBIDDEN', 'Không có quyền sửa yêu cầu.')
+      }
+      const denied = developerError(request, user, existing.project_id)
+      if (denied) return denied
+      const revision = revisionSchema.safeParse(body)
+      if (!revision.success) return invalidFields(request, revision.error)
+      if (revision.data.revision !== existing.revision) return revisionConflict(request)
+      if (!canEditDraft(user, existing)) return failure(request, 409, 'INVALID_STATE', 'Chỉ được sửa bản nháp.')
+      if (existing.action === 'ROLLBACK' && (['artifact_id', 'environment_id', 'device_id'] as const).some((field) => {
+        return data[field] !== existing[field]
+      })) return failure(request, 409, 'INVALID_STATE', 'Đích rollback gắn với lượt triển khai đã chọn.')
+    } else {
+      const denied = developerError(request, user, data.project_id)
+      if (denied) return denied
+    }
+    const quorum = checkApprovers(request, user, data.project_id, data.environment_id, ids)
+    if (quorum) return quorum
+    const invalid = invalidDraft(request, user, data)
+    if (invalid) return invalid
+    if (!existing) {
+      const created = newRequest(data, user)
+      requests.push(created)
+      return respondRequest(request, created, 201)
+    }
+    const saved = { ...existing, ...data, revision: existing.revision + 1, updated_at: now() }
+    requests[index] = saved
+    return respondRequest(request, saved)
+  }))
+}
+
+function checkApprovers(request: Request, user: Me, project: string, environment: string, ids: string[]) {
+  if (ids.length !== requiredFor(project, environment) || new Set(ids).size !== ids.length) {
+    return failure(request, 409, 'QUORUM_NOT_MET', 'Chọn đủ số người duyệt khác nhau.')
+  }
+  for (const id of ids) {
+    const invalid = approverError(request, user, project, id)
+    if (invalid) return invalid
+  }
+  return null
+}
+
+function revisionConflict(request: Request) {
+  return failure(request, 409, 'VERSION_CONFLICT', 'Revision hiện tại đã thay đổi.')
+}
+
+function transition(request: Request, id: string, action: 'submit' | 'withdraw' | 'resubmit') {
+  return authenticated(request, (user) => mutation(request, user, '/release-requests/:id/' + action, (bytes) => {
+    const index = requests.findIndex((item) => item.id === id)
+    const item = requests[index]
+    if (!item || item.requester_id !== user.id) return failure(request, 403, 'FORBIDDEN', 'Không có quyền sửa yêu cầu.')
+    const denied = developerError(request, user, item.project_id)
+    if (denied) return denied
+    const revision = revisionSchema.safeParse(readableJson(bytes))
+    if (!revision.success) return invalidFields(request, revision.error)
+    if (revision.data.revision !== item.revision) return revisionConflict(request)
+    const effective = item.approver_ids ? groupFor(item)?.effective === true : approvals.some((approval) => approval.request_id === id && approval.revision === item.revision
+      && approvalView(approval).effective)
+    if (action !== 'withdraw') {
+      const frozen = freezeError(request, item.project_id)
+      if (frozen) return frozen
+    }
+    const resubmittable = { ...item, approval_round_invalidated: item.approval_round_invalidated || groupFor(item)?.status === 'INVALIDATED' }
+    const allowed = action === 'submit' ? canSubmit(user, item)
+      : action === 'withdraw' ? canWithdraw(user, item) : canResubmit(user, resubmittable, effective)
+    if (!allowed) return failure(request, 409, 'INVALID_STATE', 'Trạng thái yêu cầu không cho phép thao tác.')
+    if (action !== 'withdraw') {
+      const invalid = checkApprovers(request, user, item.project_id, item.environment_id, approverIds(item))
+      if (invalid) return invalid
+      if (item.action === 'ROLLBACK' && item.base_deployment_id !== currentDeployment(item.device_id)?.id) {
+        return failure(request, 409, 'INVALID_STATE', 'Bản cài hiện hành đã thay đổi.')
+      }
+    }
+    const updated: ReleaseRequest = {
+      ...item, status: action === 'withdraw' ? 'WITHDRAWN' : 'PENDING_APPROVAL',
+      revision: item.revision + Number(action === 'resubmit'), updated_at: now(), approval_round_invalidated: false, signed_approver_ids: [],
+    }
+    if (action === 'resubmit') for (const approval of approvals) {
+      if (approval.request_id === id && approval.status === 'ISSUED') {
+        approval.status = 'INVALIDATED'
+        approval.effective = false
+      }
+    }
+    if (action !== 'withdraw') beginRound(updated)
+    updated.approval_group_id = groupFor(updated)?.id ?? null
+    requests[index] = updated
+    return respondRequest(request, updated)
+  }))
+}
+
+function createRollback(request: Request, v2 = false) {
+  return authenticated(request, (user) => mutation(request, user, v2 ? '/v2/rollback-requests' : '/rollback-requests', (bytes) => {
+    const result = (v2 ? rollbackV2 : rollbackSchema).safeParse(readableJson(bytes))
+    if (!result.success) return invalidFields(request, result.error)
+    const { target_deployment_id, reason } = result.data
+    const ids = 'approver_ids' in result.data ? result.data.approver_ids : [result.data.approver_id]
+    const target = jobs.find((item) => item.id === target_deployment_id)
+    const source = requests.find((item) => item.id === target?.request_id)
+    if (!source || !target) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc lượt triển khai.')
+    const denied = developerError(request, user, source.project_id)
+    if (denied) return denied
+    const current = currentDeployment(target.device_id)
+    if (!current || target.status !== 'SUCCEEDED'
+      || target.id === current.id || (target.finished_at ?? 0) >= (current.finished_at ?? 0)) {
+      return failure(request, 409, 'INVALID_STATE', 'Chỉ chọn lượt triển khai thành công trước bản hiện hành.')
+    }
+    const invalid = checkApprovers(request, user, source.project_id, source.environment_id, ids)
+    if (invalid) return invalid
+    const item = newRequest({
+      project_id: source.project_id, artifact_id: source.artifact_id, environment_id: source.environment_id,
+      device_id: source.device_id, approver_id: ids[0], approver_ids: v2 ? ids : undefined, reason,
+    }, user, { target: target.id, base: current.id })
+    requests.push(item)
+    return respondRequest(request, item, 201)
+  }))
+}
+
+function uploadArtifact(request: Request) {
+  return authenticated(request, (user) => {
+    const projectId = new URL(request.url).searchParams.get('project_id')
+    if (!projectId) return invalidField(request, 'project_id', 'Thiếu dự án.')
+    const denied = developerError(request, user, projectId)
+    if (denied) return denied
+    if (Number(request.headers.get('Content-Length')) > maxApkBytes) {
+      return failure(request, 413, 'APK_TOO_LARGE', 'APK vượt giới hạn 100 MiB.')
+    }
+    return mutation(request, user, '/artifacts', async (bytes) => {
+      if (bytes.byteLength > maxApkBytes) return failure(request, 413, 'APK_TOO_LARGE', 'APK vượt giới hạn 100 MiB.')
+      if (request.headers.get('Content-Type') !== 'application/octet-stream') {
+        return invalidField(request, 'file', 'APK phải gửi dạng application/octet-stream.')
+      }
+      const sha256 = await digest(bytes)
+      const fixture = mockArtifacts.find(({ artifact }) => artifact.sha256 === sha256)
+      const policy = apkPolicies.get(projectId)
+      if (!fixture || !policy || fixture.artifact.package_name !== policy.package_name
+        || fixture.artifact.certificate_sha256 !== policy.certificate_sha256) {
+        return failure(request, 409, 'APK_POLICY_MISMATCH', 'Package hoặc chứng chỉ không khớp chính sách mock.')
+      }
+      const existing = mockArtifacts.find(({ artifact }) => artifact.sha256 === sha256 && artifact.project_id === projectId)
+      if (existing) return HttpResponse.json(existing.artifact, { headers: responseHeaders(request) })
+      const artifact = { ...fixture.artifact, id: crypto.randomUUID(), project_id: projectId, uploaded_by: user.id, created_at: now() }
+      mockArtifacts.push({ artifact, file: fixture.file })
+      uploadedBytes.set(artifact.id, bytes)
+      return HttpResponse.json(artifact, { status: 201, headers: responseHeaders(request) })
+    })
+  })
+}
+
+const reasonInput = z.object({ reason: z.string().trim().min(1, 'Nhập lý do.') })
+const prepareInput = z.object({ approval_id: z.uuid(), runner_id: z.uuid() })
+const pendingSignatures = new Set<string>()
+
+function requestFor(job: Job | undefined) {
+  return requests.find((item) => item.id === job?.request_id)
+}
+
+function approvalView(approval: ApprovalRecord): ApprovalRecord {
+  const item = requests.find((request) => request.id === approval.request_id)
+  if (approval.status === 'ISSUED' && (approval.expires_at <= now() || item?.revision !== approval.revision)) {
+    return { ...approval, status: approval.expires_at <= now() ? 'EXPIRED' : 'INVALIDATED',
+      effective: false, effective_reasons: [approval.expires_at <= now() ? 'EXPIRED' : 'INVALIDATED'] }
+  }
+  if (approval.status === 'ISSUED') {
+    const card = cards.find((entry) => entry.id === approval.card_id)
+    const approver = accounts.find((entry) => entry.id === approval.approver_id)
+    if (!card || card.status !== 'ACTIVE' || card.key_expires_at <= now() || card.pin_expires_at <= now()
+      || !approver || !item || !hasProjectRole(approver, item.project_id, 'APPROVER')) {
+      return { ...approval, effective: false, effective_reasons: ['INVALID_STATE'] }
+    }
+  }
+  return approval
+}
+
+function replaceJob(job: Job) {
+  const index = jobs.findIndex((item) => item.id === job.id)
+  jobs[index] = job
+}
+
+function rejectRequest(request: Request, id: string) {
+  return authenticated(request, (user) => mutation(request, user, '/release-requests/:id/reject', (bytes) => {
+    const result = revisionSchema.extend(reasonInput.shape).safeParse(readableJson(bytes))
+    if (!result.success) return invalidFields(request, result.error)
+    const index = requests.findIndex((item) => item.id === id)
+    const item = requests[index]
+    if (!item || !canRead(user, item.project_id)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc yêu cầu.')
+    if (item.requester_id === user.id || !isAssignedApprover(user, item) || !hasProjectRole(user, item.project_id, 'APPROVER')) {
+      return failure(request, 403, 'APPROVER_MISMATCH', 'Chỉ người duyệt được chỉ định mới có thể từ chối.')
+    }
+    if (item.revision !== result.data.revision) return revisionConflict(request)
+    if (!canReject(user, item)) return failure(request, 409, 'INVALID_STATE', 'Yêu cầu không còn chờ duyệt.')
+    const updated: ReleaseRequest = { ...item, status: 'REJECTED', updated_at: now() }
+    requests[index] = updated
+    return respondRequest(request, updated)
+  }))
+}
+
+function approvalBlock(request: Request, approval: ApprovalRecord) {
+  if (approval.status === 'CONSUMED') return failure(request, 409, 'APPROVAL_CONSUMED', 'Lượt duyệt đã được sử dụng.')
+  if (approval.status === 'REVOKED') return failure(request, 409, 'APPROVAL_REVOKED', 'Lượt duyệt đã bị hủy.')
+  if (approval.status !== 'ISSUED' || !approval.effective) {
+    return failure(request, 409, 'INVALID_STATE', 'Lượt duyệt không còn hiệu lực.')
+  }
+  return null
+}
+
+function prepareDeployment(request: Request, v2 = false) {
+  return authenticated(request, (user) => mutation(request, user, v2 ? '/v2/deployments/prepare' : '/deployments/prepare', (bytes) => {
+    const groupInput = prepareInput.omit({ approval_id: true }).extend({ approval_group_id: z.uuid() })
+    const result = (v2 ? groupInput : prepareInput).safeParse(readableJson(bytes))
+    if (!result.success) return invalidFields(request, result.error)
+    const data = result.data
+    const groupId = 'approval_group_id' in data ? data.approval_group_id : null
+    const approval = 'approval_id' in data ? approvals.find((item) => item.id === data.approval_id) : undefined
+    const item = requests.find((entry) => groupId ? groupFor(entry)?.id === groupId : entry.id === approval?.request_id)
+    if (!item) return failure(request, groupId ? 409 : 403, groupId ? 'APPROVAL_GROUP_INVALID' : 'FORBIDDEN', 'Lượt duyệt không hợp lệ.')
+    if (!hasProjectRole(user, item.project_id, 'OPERATOR')) return failure(request, 403, 'FORBIDDEN', 'Cần vai trò Operator.')
+    const frozen = freezeError(request, item.project_id)
+    if (frozen) return frozen
+    const group = groupFor(item)
+    if (groupId) {
+      if (group && group.status !== 'INVALIDATED' && group.signed_count < group.required_count) {
+        return failure(request, 409, 'QUORUM_NOT_MET', 'Chưa đủ số người duyệt.')
+      }
+      if (!group?.effective) return failure(request, 409, 'APPROVAL_GROUP_INVALID', 'Nhóm duyệt không hiệu lực.')
+    } else if (approval) {
+      if (item.approver_ids) return failure(request, 409, 'APPROVAL_GROUP_INVALID', 'Cần chuẩn bị theo nhóm duyệt.')
+      const blocked = approvalBlock(request, approvalView(approval))
+      if (blocked) return blocked
+    }
+    if (item.status !== 'APPROVED') return failure(request, 409, 'INVALID_STATE', 'Yêu cầu chưa được duyệt.')
+    const device = devices.find((entry) => entry.id === item.device_id)
+    if (device?.runner_id !== data.runner_id) return invalidField(request, 'runner_id', 'Runner chưa được gán cho thiết bị.')
+    if (jobs.some((job) => job.device_id === item.device_id && ['STARTED', 'UNKNOWN'].includes(job.status))) {
+      return failure(request, 409, 'DEVICE_BUSY', 'Thiết bị đang bị khóa.')
+    }
+    if (jobs.some((job) => job.status === 'PREPARED' && (groupId ? job.approval_group_id === groupId : job.approval_id === approval?.id))) {
+      return failure(request, 409, 'DEVICE_BUSY', 'Lượt duyệt đã có triển khai đang chuẩn bị.')
+    }
+    const job: Job = {
+      id: crypto.randomUUID(), request_id: item.id, approval_id: approval?.id ?? null, approval_group_id: groupId,
+      device_id: item.device_id, runner_id: data.runner_id, prepared_by: user.id, status: 'PREPARED', prepared_at: now(),
+      started_at: null, finished_at: null, observed_version_code: null, installed_sha256: null, reason: null,
+    }
+    jobs.push(job)
+    return HttpResponse.json(job, { status: 201, headers: responseHeaders(request) })
+  }))
+}
+
+function revokeApproval(approval: ApprovalRecord, actor: Me, reason: string) {
+  const index = approvals.findIndex((item) => item.id === approval.id)
+  const updated: ApprovalRecord = { ...approval, status: 'REVOKED', effective: false,
+    effective_reasons: ['APPROVAL_REVOKED'], revoked_by: actor.id, revoked_reason: reason }
+  approvals[index] = updated
+  revocations.push({ id: crypto.randomUUID(), approval_id: approval.id, actor_id: actor.id, reason, created_at: now() })
+  for (const job of jobs.filter((item) => (item.approval_id === approval.id || (item.approval_group_id && item.request_id === approval.request_id)) && item.status === 'PREPARED')) {
+    replaceJob({ ...job, status: 'CANCELLED', finished_at: now(), reason })
+  }
+  return updated
+}
+
+function emergencyRevoke(request: Request, id: string) {
+  return authenticated(request, async (user) => {
+    if (!user.is_admin) return failure(request, 403, 'FORBIDDEN', 'Cần quyền quản trị.')
+    const result = reasonInput.safeParse(await request.json().catch(() => null))
+    if (!result.success) return invalidFields(request, result.error)
+    const approval = approvals.find((item) => item.id === id)
+    if (!approval) return failure(request, 404, 'NOT_FOUND', 'Không tìm thấy lượt duyệt.')
+    if (!canEmergencyRevoke(user, approvalView(approval))) {
+      return approvalBlock(request, approvalView(approval)) ?? failure(request, 409, 'INVALID_STATE', 'Không thể hủy lượt duyệt.')
+    }
+    return HttpResponse.json(revokeApproval(approval, user, result.data.reason), { headers: responseHeaders(request) })
+  })
+}
+
+function markUnknown(request: Request, id: string) {
+  return authenticated(request, async (user) => {
+    if (!user.is_admin) return failure(request, 403, 'FORBIDDEN', 'Cần quyền quản trị.')
+    const result = reasonInput.safeParse(await request.json().catch(() => null))
+    if (!result.success) return invalidFields(request, result.error)
+    const job = jobs.find((item) => item.id === id)
+    if (!job) return failure(request, 404, 'NOT_FOUND', 'Không tìm thấy lượt triển khai.')
+    if (!canMarkUnknown(user, job)) return failure(request, 409, 'INVALID_STATE', 'Không thể đánh dấu lượt triển khai này.')
+    const updated: Job = { ...job, status: 'UNKNOWN', reason: result.data.reason }
+    replaceJob(updated)
+    return HttpResponse.json(updated, { headers: responseHeaders(request) })
+  })
+}
+
+function queued(request: Request) {
+  return new HttpResponse(null, { status: 202, headers: responseHeaders(request) })
+}
+
+function simulateHandoff(request: Request, kind: string, id: string) {
+  return authenticated(request, (user) => {
+    if (kind === 'grant') return simulateGrant(request, user, id)
+    if (kind === 'sign') return simulateSign(request, user, id)
+    if (kind === 'revoke') {
+      const approval = approvals.find((item) => item.id === id)
+      const item = requests.find((entry) => entry.id === approval?.request_id)
+      if (!approval || !item || !canCancelApproval(user, item, approvalView(approval))) {
+        return failure(request, 403, 'APPROVER_MISMATCH', 'Cần đúng người đã duyệt và lượt duyệt chưa dùng.')
+      }
+      setTimeout(() => {
+        const latest = approvals.find((entry) => entry.id === id)
+        if (latest && canCancelApproval(user, item, approvalView(latest))) revokeApproval(latest, user, 'Mô phỏng app hủy duyệt')
+      }, 1500)
+      return queued(request)
+    }
+    if (kind === 'run') return simulateRun(request, user, id)
+    return failure(request, 404, 'NOT_FOUND', 'Không tìm thấy thao tác mô phỏng.')
+  })
+}
+
+async function simulateSign(request: Request, user: Me, id: string) {
+  const item = requests.find((entry) => entry.id === id)
+  const card = cards.find((entry) => entry.owner_id === user.id && entry.status === 'ACTIVE')
+  if (!item) return failure(request, 403, 'APPROVER_MISMATCH', 'Cần đúng người được chỉ định.')
+  const frozen = freezeError(request, item.project_id)
+  if (frozen) return frozen
+  if (!canSign(user, item)) return failure(request, 403, 'APPROVER_MISMATCH', 'Cần đúng người được chỉ định.')
+  if (!card || card.key_expires_at <= now() || card.pin_expires_at <= now()) {
+    return failure(request, 409, 'INVALID_STATE', 'Thẻ mô phỏng không còn hợp lệ.')
+  }
+  const blocked = signQuotaError(request, card)
+  if (blocked) return blocked
+  const compare = await comparisonFor(item)
+  const submission: unknown = await request.json().catch(() => null)
+  if (submission && typeof submission === 'object' && 'card_id' in submission && submission.card_id !== card.id) {
+    return failure(request, 403, 'APPROVER_MISMATCH', 'Thẻ không thuộc người đang ký.')
+  }
+  if (item.approver_ids) {
+    const confirmation = z.object({ comparison_version: z.string(), comparison_ack: z.literal(true) })
+      .safeParse(submission)
+    if (!confirmation.success || confirmation.data.comparison_version !== compare?.comparison_version) {
+      return failure(request, 409, 'COMPARISON_STALE', 'Kết quả so sánh không còn hiện hành.')
+    }
+    if (groupFor(item)?.status === 'INVALIDATED') return failure(request, 409, 'APPROVAL_GROUP_INVALID', 'Nhóm duyệt đã bị vô hiệu hóa.')
+  }
+  const existing = () => approvals.filter((approval) => approval.request_id === id && approval.revision === item.revision)
+  if (existing().some((approval) => approval.approver_id === user.id)) return queued(request)
+  if (existing().some((approval) => approval.card_id === card.id)) return failure(request, 409, 'QUORUM_NOT_MET', 'Cần hai thẻ khác nhau.')
+  const signatureKey = id + ':' + item.revision + ':' + user.id
+  if (pendingSignatures.has(signatureKey)) return queued(request)
+  pendingSignatures.add(signatureKey)
+  setTimeout(() => {
+    pendingSignatures.delete(signatureKey)
+    const index = requests.findIndex((entry) => entry.id === id)
+    const latest = requests[index]
+    if (!latest || latest.revision !== item.revision || controlFor(latest.project_id).frozen || !canSign(user, latest)
+      || groupFor(latest)?.status === 'INVALIDATED' || card.status !== 'ACTIVE') return
+    const issued = now()
+    const counter = (BigInt(card.last_sign_counter) + 1n).toString()
+    if (!spendQuota(card, latest, counter)) return
+    card.last_sign_counter = counter
+    const approvalId = crypto.randomUUID()
+    signedDescriptors.set(approvalId, descriptorFor(latest, compare?.proposed.sha256 ?? '', compare))
+    approvals.push({
+      id: approvalId, request_id: id, revision: latest.revision, approver_id: user.id, card_id: card.id,
+      key_version: card.key_version, descriptor_hash: 'ab'.repeat(32), sign_counter: counter, signature_hex: '3006020101020101',
+      status: 'ISSUED', issued_at: issued, expires_at: issued + 86400, revoked_reason: null, revoked_by: null,
+      effective: true, effective_reasons: [],
+    })
+    const signed = existing().map((approval) => approval.approver_id)
+    requests[index] = { ...latest, signed_approver_ids: signed,
+      status: signed.length >= approverIds(latest).length ? 'APPROVED' : 'PARTIALLY_APPROVED', updated_at: issued }
+  }, 1500)
+  return queued(request)
+}
+
+function simulateRun(request: Request, user: Me, id: string) {
+  const job = jobs.find((item) => item.id === id)
+  const item = requestFor(job)
+  if (!job || !item || job.prepared_by !== user.id || !hasProjectRole(user, item.project_id, 'OPERATOR')) {
+    return failure(request, 403, 'FORBIDDEN', 'Chỉ Operator đã chuẩn bị mới thực hiện lượt triển khai này.')
+  }
+  const frozen = freezeError(request, item.project_id)
+  if (frozen) return frozen
+  if (job.status !== 'PREPARED') return failure(request, 409, 'INVALID_STATE', 'Lượt triển khai không còn ở trạng thái đã chuẩn bị.')
+  const group = job.approval_group_id ? groupFor(item) : null
+  const members = group ? group.members.flatMap(({ approval_id }) => approval_id ? [approval_id] : []) : [job.approval_id]
+  if (job.approval_group_id && (!group?.effective || group.id !== job.approval_group_id)) {
+    return failure(request, 409, 'APPROVAL_GROUP_INVALID', 'Nhóm duyệt không còn hiệu lực.')
+  }
+  for (const member of members) {
+    const approval = approvals.find((entry) => entry.id === member)
+    if (!approval) return failure(request, 409, 'INVALID_STATE', 'Không tìm thấy lượt duyệt.')
+    const blocked = approvalBlock(request, approvalView(approval))
+    if (blocked) return blocked
+  }
+  if (jobs.some((entry) => entry.device_id === job.device_id && ['STARTED', 'UNKNOWN'].includes(entry.status))) {
+    return failure(request, 409, 'DEVICE_BUSY', 'Thiết bị đang bị khóa.')
+  }
+  const artifact = mockArtifacts.find((entry) => entry.artifact.id === item.artifact_id)?.artifact
+  if (!artifact) return failure(request, 409, 'INVALID_STATE', 'Không tìm thấy APK.')
+  for (const approval of approvals.filter((entry) => members.includes(entry.id))) {
+    Object.assign(approval, { status: 'CONSUMED', effective: false, effective_reasons: ['APPROVAL_CONSUMED'] })
+  }
+  replaceJob({ ...job, status: 'STARTED', started_at: now() })
+  setTimeout(() => {
+    const current = jobs.find((entry) => entry.id === id)
+    if (current?.status !== 'STARTED') return
+    replaceJob({ ...current, status: 'SUCCEEDED', finished_at: now(),
+      installed_sha256: artifact.sha256, observed_version_code: artifact.version_code })
+  }, 8500)
+  return queued(request)
+}

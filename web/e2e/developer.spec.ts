@@ -1,0 +1,182 @@
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Page } from '@playwright/test'
+
+async function signIn(page: Page, username = 'dev1') {
+  await page.goto('/')
+  await page.getByLabel('Tên đăng nhập').fill(username)
+  await page.getByLabel('Mật khẩu').fill('releasepass-demo')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+}
+
+async function openEditor(page: Page) {
+  await page.getByRole('navigation').getByRole('link', { name: 'Yêu cầu phát hành' }).click()
+  await page.getByRole('button', { name: 'Tạo yêu cầu' }).click()
+}
+
+async function fillDraft(page: Page, reason: string) {
+  await page.getByLabel('Bản APK').selectOption({ label: 'com.releasepass.demo · 1.1.0' })
+  await page.getByLabel('Môi trường').selectOption({ label: 'staging' })
+  await page.getByLabel('Thiết bị').selectOption({ label: 'Android staging · emulator-5554' })
+  await page.getByRole('form').getByLabel('Người duyệt').selectOption({ label: 'appr1' })
+  await page.getByLabel('Lý do').fill(reason)
+}
+
+test('validates, creates and submits a Developer draft after a manual retry', async ({ page }) => {
+  const sends: { key: string | null; body: unknown }[] = []
+  await page.exposeFunction('recordDraftAttempt', (attempt: { key: string | null; body: unknown }) => sends.push(attempt))
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window)
+    let failed = false
+    const browser = window as Window & { recordDraftAttempt?: (attempt: unknown) => Promise<number> }
+    window.fetch = async (input, init) => {
+      if (input === '/api/release-requests' && init?.method === 'POST') {
+        await browser.recordDraftAttempt?.({ key: new Headers(init.headers).get('Idempotency-Key'), body: init.body })
+        if (!failed) {
+          failed = true
+          const response = await original(input, init)
+          if (response.ok) throw new TypeError('Response lost after the mock committed')
+          return response
+        }
+      }
+      return original(input, init)
+    }
+  })
+  await signIn(page)
+  await openEditor(page)
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
+  await expect(page.getByText('Nhập lý do.')).toBeVisible()
+  await fillDraft(page, 'Bản phát hành thử Phase 3')
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
+  await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible()
+  expect(sends).toHaveLength(1)
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu' })).toBeVisible()
+  expect(sends).toHaveLength(2)
+  expect(sends[1]).toEqual(sends[0])
+  expect(sends[0].key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(JSON.parse(String(sends[0].body))).toMatchObject({
+    project_id: '00000000-0000-4000-8000-000000000101', reason: 'Bản phát hành thử Phase 3',
+  })
+  await page.getByRole('button', { name: 'Gửi duyệt' }).click()
+  await expect(page.getByText('Chờ duyệt', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sửa bản nháp' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Rút yêu cầu' }).click()
+  await expect(page.getByText('Đã rút', { exact: true })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Yêu cầu phát hành' }).click()
+  await expect(page.getByRole('link', { name: 'Bản phát hành thử Phase 3', exact: true })).toHaveCount(1)
+})
+
+test('attaches HTTP 422 to the target field and handles a stale revision', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (input === '/api/release-requests' && init?.method === 'POST') {
+        return Promise.resolve(Response.json({ error: {
+          code: 'VALIDATION_ERROR', message: 'Invalid', details: {},
+          field_errors: [{ field: 'reason', message: 'Lý do cần bổ sung.' }],
+        } }, { status: 422, headers: { 'X-Correlation-ID': 'phase3-validation' } }))
+      }
+      return original(input, init)
+    }
+  })
+  const login = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
+  await signIn(page)
+  const { token } = await (await login).json() as { token: string }
+  await openEditor(page)
+  await fillDraft(page, 'Lý do cần kiểm tra')
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
+  await expect(page.getByText('Lý do cần bổ sung.')).toBeVisible()
+  await expect(page.locator('textarea')).toHaveAttribute('aria-invalid', 'true')
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click()
+
+  await page.getByRole('link', { name: 'Kiểm tra bản mới' }).click()
+  await page.getByRole('button', { name: 'Sửa bản nháp' }).click()
+  const requestPath = '/api' + new URL(page.url()).pathname.replace('/requests/', '/release-requests/')
+  const changed = await page.evaluate(async ({ requestPath, token }) => {
+    const headers = { Authorization: 'Bearer ' + token }
+    const data = await (await fetch(requestPath, { headers })).json()
+    const response = await fetch(requestPath, {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ ...data, reason: 'Bản nháp đã được cập nhật' }),
+    })
+    return response.status
+  }, { requestPath, token })
+  expect(changed).toBe(200)
+  await page.getByRole('button', { name: 'Lưu bản nháp' }).click()
+  await expect(page.getByRole('dialog', { name: 'Dữ liệu đã thay đổi' })).toBeVisible()
+  await page.getByRole('button', { name: 'Đóng' }).click()
+  await expect(page.getByText('Bản nháp đã được cập nhật')).toBeVisible()
+  await expect(page.getByText('Revision 2')).toBeVisible()
+})
+
+test('uploads raw APK bytes, rejects a mismatched fixture, and submits a rollback', async ({ page }) => {
+  await signIn(page)
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
+  await nav.getByRole('link', { name: 'Kho APK' }).click()
+  const good = fileURLToPath(new URL('../../backend/tests/fixtures/apk/app-v1.apk', import.meta.url))
+  const bad = fileURLToPath(new URL('../../backend/tests/fixtures/apk/app-otherkey.apk', import.meta.url))
+  await page.getByLabel('Tệp APK').setInputFiles(good)
+  const upload = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/api/artifacts?'))
+  await page.getByRole('button', { name: 'Tải lên', exact: true }).click()
+  const sent = await upload
+  expect(sent.headers()['content-type']).toBe('application/octet-stream')
+  expect(sent.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+  await expect(page.getByText(/Đã nhận com.releasepass.demo/)).toBeVisible()
+  await page.getByLabel('Tệp APK').setInputFiles(bad)
+  await page.getByRole('button', { name: 'Tải lên', exact: true }).click()
+  await expect(page.getByText('APK không khớp chính sách dự án.')).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Lịch sử và rollback' }).click()
+  await page.getByLabel('Lượt triển khai cũ').selectOption({ index: 1 })
+  await expect(page.getByLabel('Lượt triển khai cũ').locator('option')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Tạo rollback' }).click()
+  await expect(page.getByText('Rollback APK không rollback cơ sở dữ liệu.')).toBeVisible()
+  await page.getByRole('form').getByLabel('Người duyệt').selectOption({ label: 'appr1' })
+  await page.getByLabel('Lý do').fill('Khôi phục bản staging đã kiểm tra')
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
+  await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu' })).toBeVisible()
+  await expect(page.getByText('Rollback', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Gửi duyệt' }).click()
+  await expect(page.getByText('Chờ duyệt', { exact: true })).toBeVisible()
+})
+
+test('MSW blocks self-approval and stale or invalid transitions and replays the original response', async ({ page }) => {
+  const login = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
+  await signIn(page, 'multi1')
+  const { token } = await (await login).json() as { token: string }
+  await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
+
+  const result = await page.evaluate(async (accessToken) => {
+    const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+    const body = { project_id: id(101), artifact_id: id(701), environment_id: id(201), device_id: id(301), reason: 'Mock validation', approver_id: id(7) }
+    async function post(path: string, payload: unknown, key: string = crypto.randomUUID()) {
+      const response = await fetch('/api' + path, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify(payload),
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    const self = await post('/release-requests', body)
+    const wrongRole = await post('/release-requests', { ...body, approver_id: id(6) })
+    const key = crypto.randomUUID()
+    const draftBody = { ...body, approver_id: id(3) }
+    const first = await post('/release-requests', draftBody, key)
+    const replay = await post('/release-requests', draftBody, key)
+    const collision = await post('/release-requests', { ...draftBody, reason: 'Changed' }, key)
+    const submit = '/release-requests/' + first.body.id + '/submit'
+    const stale = await post(submit, { revision: first.body.revision + 1 })
+    const sent = await post(submit, { revision: first.body.revision })
+    const invalid = await post(submit, { revision: first.body.revision })
+    return { self, wrongRole, first, replay, collision, stale, sent, invalid }
+  }, token)
+
+  expect(result.self).toMatchObject({ status: 403, body: { error: { code: 'SELF_APPROVAL_FORBIDDEN' } } })
+  expect(result.wrongRole).toMatchObject({ status: 403, body: { error: { code: 'APPROVER_MISMATCH' } } })
+  expect(result.first.status).toBe(201)
+  expect(result.replay).toEqual(result.first)
+  expect(result.collision).toMatchObject({ status: 409, body: { error: { code: 'IDEMPOTENCY_KEY_CONFLICT' } } })
+  expect(result.stale).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT' } } })
+  expect(result.sent.body.status).toBe('PENDING_APPROVAL')
+  expect(result.invalid).toMatchObject({ status: 409, body: { error: { code: 'INVALID_STATE' } } })
+})
