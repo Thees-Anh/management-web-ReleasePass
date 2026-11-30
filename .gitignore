@@ -1,0 +1,37 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / web
+node_modules/
+dist/
+web/test-results/
+web/playwright-report/
+*.tsbuildinfo
+
+# Backend runtime data
+backend/storage/
+
+# Dev tools runtime state (simulated card private keys, runner tokens)
+tools/card_sim/.cards/
+tools/runner_sim/.runner/
+
+# APK build leftovers
+*.idsig
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
