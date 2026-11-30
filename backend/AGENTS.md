@@ -46,7 +46,8 @@ backend/
 
 - Database, chọn một trong hai cách:
   - `docker compose up -d db` (ở thư mục gốc, cổng 5432)
-  - **Không có Docker:** `powershell -ExecutionPolicy Bypass -File scripts/dev-db.ps1 start` (cổng 5433, xem `docs/RUN_WITHOUT_DOCKER.md`). Nếu `docker` không chạy được, dùng cách này; **không** tự cài hay sửa PostgreSQL hệ thống, không dùng service PostgreSQL có sẵn trên máy.
+  - **Không có Docker:** `powershell -ExecutionPolicy Bypass -File scripts/dev-db.ps1 start` (cổng 5433, xem `docs/RUN_WITHOUT_DOCKER.md`). **Chỉ dùng khi prompt cho phép rõ ràng.**
+  - Nếu Docker không chạy được và prompt không cho phép cách trên: **DỪNG và báo lại**. Không tự tải PostgreSQL portable, Python, JDK hay bất kỳ binary nào; không dựng database tạm; không dùng hay sửa service PostgreSQL có sẵn trên máy.
   - Dùng cổng nào thì lấy theo `DATABASE_URL`/`TEST_DATABASE_URL` trong `backend/.env`; không hard-code cổng trong code hay test.
 - `cd backend && uv sync` (nếu `uv` không có trong PATH thì dùng `py -m uv ...`)
 - `uv run alembic upgrade head`

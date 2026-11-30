@@ -21,6 +21,9 @@ Dù theo thứ tự nào: không sửa `contracts/backend.openapi.json` bằng t
 
 ## Quy tắc chung
 
+- **Không tự tải hay cài runtime, database, công cụ hệ thống** (Python, Node, PostgreSQL, JDK, uv, Docker, binary portable...). Chỉ được cài dependency của dự án qua `npm install` / `uv sync` khi công cụ đó đã có sẵn. Thiếu công cụ hoặc công cụ lỗi thì dừng lại, báo rõ cần gì, không tìm cách vòng.
+- Không ghi file ra ngoài thư mục repo, trừ cache mặc định của npm/uv.
+
 - Mỗi task chỉ sửa thư mục mà prompt yêu cầu. Nếu cần đổi hợp đồng API khi đang làm web, dừng lại và ghi đề xuất vào `docs/CONTRACT_DECISIONS.md` thay vì tự sửa backend.
 - Trước khi báo xong: chạy toàn bộ lint/typecheck/test của thư mục đã sửa và báo kết quả thật.
 - Không commit file bí mật (`.env`, khóa, token). Có `.env.example` cho mỗi phần.
