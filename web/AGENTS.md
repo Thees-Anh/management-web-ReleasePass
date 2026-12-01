@@ -69,7 +69,7 @@ Trước khi báo xong bất kỳ task nào: `lint`, `typecheck`, `test`, `build
 
 ## 6. Mock và tính năng mở rộng (mục 8, 10–15)
 
-- Backend được xây dần theo `../BACKEND_PROMPTS.md`; API mở rộng (mục 8, 13) có thể chưa có trong OpenAPI ở thời điểm làm web. API nào chưa có thì gom vào `src/api/endpoints/extended/` và mock trong `src/mocks/`. Khi backend đã có endpoint đó trong OpenAPI, chuyển sang type generated và bật flag ở chế độ backend thật.
+- API mở rộng (mục 8, 13) nào chưa có trong OpenAPI thì gom vào `src/api/endpoints/extended/` và mock trong `src/mocks/`. Khi backend đã có endpoint đó trong OpenAPI, chuyển sang type generated và bật flag ở chế độ backend thật.
 - Mỗi nhóm tính năng mở rộng có feature flag trong `src/config/features.ts`:
   `members, profileV3, quota, quotaGrants, apkCompare, verification, dualApproval, releaseFreeze, runnerList`.
   Mặc định **bật khi `VITE_API_MODE=mock`, tắt khi chạy backend thật**.
@@ -79,7 +79,7 @@ Trước khi báo xong bất kỳ task nào: `lint`, `typecheck`, `test`, `build
 
 ## 7. Cách làm việc
 
-- Làm theo từng phase trong `../WEB_PROMPTS.md`; mỗi phase kết thúc cập nhật `../docs/PROGRESS.md` mục Web (đã làm, chưa làm, giả định mới).
+- Sau mỗi thay đổi đáng kể, cập nhật `../docs/PROGRESS.md` mục Web (đã làm, chưa làm, giả định mới).
 - Viết test cho permission helper, idempotency, error mapping, BigInt/time format và mỗi luồng chặn quan trọng.
 - Không thêm thư viện ngoài danh sách mục 2 nếu không ghi lý do vào `docs/PROGRESS.md`.
 - Không xóa/sửa `../WEB_ARCHITECTURE.md`.

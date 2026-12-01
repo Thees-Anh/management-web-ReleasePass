@@ -11,13 +11,9 @@ Repo gồm hai phần, Codex luôn được chạy từ **thư mục gốc** nà
 
 Tài liệu nghiệp vụ gốc: `WEB_ARCHITECTURE.md` (không sửa, không xóa). Quyết định thiết kế bổ sung mà tài liệu không nói rõ ghi vào `docs/CONTRACT_DECISIONS.md`.
 
-## Thứ tự làm việc
+## Hợp đồng API
 
-Được phép làm theo một trong hai thứ tự:
-
-- **Web trước:** web làm hết theo `WEB_PROMPTS.md` trên mock MSW, viết `web/docs/API_ASSUMPTIONS.md` làm hợp đồng tạm. Sau đó backend làm theo `BACKEND_PROMPTS.md` và phải khớp với hợp đồng tạm đó; mọi chỗ lệch ghi vào `docs/CONTRACT_DECISIONS.md`. Cuối cùng web chuyển sang type sinh từ OpenAPI và chạy Phase 8 để tích hợp.
-- **Backend trước hoặc xen kẽ:** backend làm theo `BACKEND_PROMPTS.md`, sau mỗi phase chạy `uv run python -m app.export_openapi` để cập nhật `contracts/backend.openapi.json`; web dùng type sinh từ file đó, tính năng backend chưa có thì dùng mock MSW sau feature flag.
-Dù theo thứ tự nào: không sửa `contracts/backend.openapi.json` bằng tay. Hợp đồng thay đổi → sửa backend → xuất lại → cập nhật web.
+Không sửa `contracts/backend.openapi.json` bằng tay. Hợp đồng thay đổi → sửa backend → xuất lại bằng `uv run python -m app.export_openapi` (trong `backend/`) → cập nhật web (`npm run gen:api` trong `web/`).
 
 ## Quy tắc chung
 
