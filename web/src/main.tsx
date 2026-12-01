@@ -5,6 +5,11 @@ import { BrowserRouter } from 'react-router-dom'
 import { isMockMode } from './config/features'
 import { AuthProvider } from './auth/AuthProvider'
 import { AppRoutes } from './routes'
+import '@fontsource/be-vietnam-pro/400.css'
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
+import '@fontsource/be-vietnam-pro/700.css'
+import '@fontsource/be-vietnam-pro/800.css'
 import './index.css'
 
 async function start() {

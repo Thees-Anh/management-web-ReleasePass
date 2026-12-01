@@ -50,7 +50,7 @@ export function UploadForm({ projectId }: { projectId: string }) {
     <MutationFeedback {...mutation} disabled={!!maintenance} />
     {mutation.error instanceof ApiError && mutation.error.code === 'APK_POLICY_MISMATCH' &&
       <p className="text-sm text-destructive">{mutation.error.message}</p>}
-    {uploaded && <p role="status" className="text-sm font-medium text-primary">Đã nhận {uploaded.package_name} · {uploaded.version_name}.</p>}
+    {uploaded && <p role="status" className="text-sm font-medium text-[#24653f]">Đã nhận {uploaded.package_name} · {uploaded.version_name}.</p>}
     <button type="submit" className="read-button" disabled={locked}>{mutation.pending ? 'Đang tải lên…' : 'Tải lên'}</button>
   </form>
 }

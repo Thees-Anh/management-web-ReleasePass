@@ -12,10 +12,10 @@ const labels = {
 }
 
 const tones = {
-  good: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
-  pending: 'bg-amber-50 text-amber-950 ring-amber-200',
-  bad: 'bg-red-50 text-red-950 ring-red-200',
-  neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
+  good: 'bg-[#e6f2ea] text-[#24653f] ring-[#cfe6d7]',
+  pending: 'bg-[#fbf1da] text-[#7a5500] ring-[#f1dfb4]',
+  bad: 'bg-[#fbe7e4] text-[#a1342a] ring-[#f3cdc7]',
+  neutral: 'bg-[#efece6] text-[#55504a] ring-[#e2ddd4]',
 }
 const statusTones: Partial<Record<keyof typeof labels, keyof typeof tones>> = {
   APPROVED: 'good', SUCCEEDED: 'good', ISSUED: 'good', ACTIVE: 'good', VALID: 'good',
@@ -24,7 +24,7 @@ const statusTones: Partial<Record<keyof typeof labels, keyof typeof tones>> = {
 }
 
 export function StatusBadge({ status }: { status: keyof typeof labels }) {
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-inset ${tones[statusTones[status] ?? 'neutral']}`}>
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${tones[statusTones[status] ?? 'neutral']}`}>
     {labels[status]}
   </span>
 }
@@ -62,7 +62,7 @@ export function EpochTime({ seconds }: { seconds: number | null }) {
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="grid place-items-center gap-3 rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
+  return <div className="grid place-items-center gap-3 rounded-2xl border border-dashed border-input bg-[#fcfbf8] p-8 text-center text-muted-foreground">
     <FolderOpen aria-hidden="true" size={24} />
     <p>{children}</p>
   </div>
@@ -94,7 +94,7 @@ export function QueryView<T>({ query, children }: {
 export function ReadPage({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return <div className="space-y-6">
     <header>
-      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
       {subtitle && <p className="mt-1 text-muted-foreground">{subtitle}</p>}
     </header>
     {children}
@@ -102,9 +102,9 @@ export function ReadPage({ title, subtitle, children }: { title: string; subtitl
 }
 
 export function ReadTable({ headings, children, label }: { headings: string[]; children: ReactNode; label: string }) {
-  return <div role="region" aria-label={label} tabIndex={0} className="relative overflow-x-auto rounded-lg border border-border">
+  return <div role="region" aria-label={label} tabIndex={0} className="relative overflow-x-auto rounded-2xl border border-border bg-white">
     <table className="read-table w-full text-left text-sm">
-      <thead className="bg-muted text-slate-800"><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+      <thead className="bg-[#faf8f5]"><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
       <tbody className="divide-y divide-border">{children}</tbody>
     </table>
   </div>

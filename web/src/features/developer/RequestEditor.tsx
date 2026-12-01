@@ -171,7 +171,7 @@ export function RequestEditor({ projectId, projectName, user, initial, rollbackT
       </label>}
       <label className="space-y-1 text-sm font-medium sm:col-span-2" htmlFor={id + 'reason'}>
         <span>Lý do</span>
-        <textarea rows={3} className="w-full rounded-lg border border-slate-300 px-3 py-2"
+        <textarea rows={3} className="w-full rounded-lg border border-input px-3 py-2"
           {...errorProps('reason')} {...register('reason')} />
         {fieldError('reason')}
       </label>

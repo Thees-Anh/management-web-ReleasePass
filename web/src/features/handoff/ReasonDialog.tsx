@@ -28,7 +28,7 @@ export function ReasonDialog({ title, confirmLabel, pending, disabled, children,
       <h2 id={id + 'title'} className="text-xl font-semibold">{title}</h2>
       <div>
         <label htmlFor={id + 'reason'} className="block text-sm font-medium">Lý do</label>
-        <textarea id={id + 'reason'} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
+        <textarea id={id + 'reason'} className="mt-2 w-full rounded-lg border border-input px-3 py-2"
           rows={3} required disabled={pending} aria-invalid={invalid} aria-describedby={invalid ? id + 'error' : undefined}
           value={reason} onChange={(event) => { setReason(event.target.value); setInvalid(false) }} />
         {invalid && <p id={id + 'error'} className="text-sm text-destructive">Nhập lý do.</p>}

@@ -49,7 +49,7 @@ function Forbidden({ error }: { error?: ApiError } = {}) {
     <h1 className="text-2xl font-semibold">403 — Không có quyền truy cập</h1>
     <p className="mt-2 text-muted-foreground">Tài khoản của bạn không có quyền xem trang này.</p>
     {error && <div className="mt-4"><ErrorBanner error={error} /></div>}
-    <Link className="mt-4 inline-flex min-h-11 items-center font-medium text-primary underline" to="/dashboard">Về tổng quan</Link>
+    <Link className="read-link mt-4" to="/dashboard">Về tổng quan</Link>
   </section>
 }
 

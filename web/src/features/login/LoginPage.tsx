@@ -55,43 +55,60 @@ export function LoginPage() {
   const error = failure instanceof ApiError && failure.code === 'BACKUP_IN_PROGRESS' ? sessionError : failure ?? sessionError
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1fr_1fr]">
-      <section className="relative flex flex-col justify-between overflow-hidden bg-slate-950 px-8 py-10 text-white sm:px-14 lg:px-20 lg:py-16">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-30 [background-image:linear-gradient(#334155_1px,transparent_1px),linear-gradient(90deg,#334155_1px,transparent_1px)] [background-size:56px_56px] [mask-image:linear-gradient(transparent,black)]" />
-        <div className="relative flex items-center gap-3 text-lg font-semibold">
-          <ShieldCheck aria-hidden="true" className="size-9 rounded-lg bg-emerald-400 p-1.5 text-slate-950" />
-          ReleasePass
+      <section className="flex flex-col justify-between gap-10 bg-sidebar px-8 py-10 text-white sm:px-14 lg:px-20 lg:py-14">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+            <ShieldCheck aria-hidden="true" size={24} />
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <span className="text-lg font-extrabold tracking-[0.14em] text-[#f3efe8]">RELEASEPASS</span>
+            <span className="text-[10px] font-semibold tracking-[0.2em] text-sidebar-muted">APK RELEASE CONTROL</span>
+          </span>
         </div>
-        <div className="relative my-8 lg:my-24">
-          <p className="max-w-lg text-3xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">Quản lý phát hành ứng dụng</p>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-slate-300">Theo dõi yêu cầu, phê duyệt và triển khai APK theo từng dự án.</p>
+        <div className="max-w-lg space-y-8">
+          <div aria-hidden="true" className="relative hidden h-56 sm:block">
+            <div className="absolute top-0 left-16 h-48 w-80 -rotate-6 rounded-2xl border border-[#34312c] bg-[#1f1e1b]" />
+            <div className="absolute top-5 left-0 flex h-50 w-84 flex-col justify-between rounded-2xl border border-[#3a3732] bg-[#23211e] p-6">
+              <div className="flex items-center justify-between">
+                <span className="h-9 w-12 rounded-lg bg-accent" />
+                <span className="text-[11px] font-bold tracking-[0.16em] text-sidebar-muted">ECDSA P-256</span>
+              </div>
+              <span className="font-mono text-lg tracking-[0.18em] text-[#e6e1d8]">•••• •••• ••••</span>
+            </div>
+          </div>
+          <div>
+            <p className="text-4xl font-extrabold leading-tight tracking-tight text-[#f3efe8] sm:text-5xl">Ký bằng thẻ.<br />Cài đúng một lần.</p>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-[#a8a39a]">Mỗi bản APK cài lên thiết bị đều được Approver ký bằng thẻ của chính mình, Operator chuẩn bị và runner tiêu thụ quyền cài đúng một lần.</p>
+          </div>
         </div>
+        <p className="text-xs text-sidebar-muted">© {new Date().getFullYear()} ReleasePass</p>
       </section>
       <section className="grid place-items-center px-6 py-12 sm:px-10">
         <div className="w-full max-w-sm">
-          <h1 className="text-3xl font-semibold tracking-tight">Đăng nhập</h1>
-          <p className="mt-2 text-muted-foreground">Sử dụng tài khoản ReleasePass của bạn.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">Đăng nhập</h1>
+          <p className="mt-2 text-muted-foreground">Dùng tài khoản được Admin cấp cho bạn.</p>
           <div className="mt-5 space-y-3">
             <MaintenanceBanner />
             {error && error !== maintenance ? <ErrorBanner error={error} /> : null}
           </div>
           <form onSubmit={(event) => void handleSubmit(submit)(event)} className="mt-5 space-y-5" noValidate>
             <div>
-              <label className="block text-sm font-medium" htmlFor="username">Tên đăng nhập</label>
+              <label className="block text-sm font-semibold" htmlFor="username">Tên đăng nhập</label>
               <input id="username" autoComplete="username" aria-invalid={!!errors.username}
                 aria-describedby={errors.username ? 'username-error' : undefined}
-                className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3" {...register('username')} />
+                className="mt-2 min-h-12 w-full rounded-xl border border-input bg-white px-3.5" {...register('username')} />
               {errors.username && <p id="username-error" className="mt-1 text-sm text-destructive">{errors.username.message}</p>}
             </div>
             <div>
-              <label className="block text-sm font-medium" htmlFor="password">Mật khẩu</label>
+              <label className="block text-sm font-semibold" htmlFor="password">Mật khẩu</label>
               <input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password}
                 aria-describedby={errors.password ? 'password-error' : undefined}
-                className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3" {...register('password')} />
+                className="mt-2 min-h-12 w-full rounded-xl border border-input bg-white px-3.5" {...register('password')} />
               {errors.password && <p id="password-error" className="mt-1 text-sm text-destructive">{errors.password.message}</p>}
             </div>
             {remaining > 0 && <p role="timer" className="text-sm text-muted-foreground">Thử lại sau {remaining} giây.</p>}
             <button type="submit" disabled={isSubmitting || remaining > 0 || !!maintenance}
-              className="min-h-11 w-full rounded-lg bg-primary px-4 font-semibold text-primary-foreground hover:bg-emerald-800 disabled:opacity-60">
+              className="min-h-12 w-full cursor-pointer rounded-xl bg-primary px-4 font-bold text-primary-foreground hover:bg-[#2c2924] disabled:opacity-60">
               {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
             </button>
           </form>
