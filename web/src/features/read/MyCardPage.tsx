@@ -47,7 +47,7 @@ export function MyCardPage({ userId }: { userId: string }) {
         </section>)}</div>
     }}</QueryView>
     <div className="panel flex items-start gap-3">
-      <Smartphone aria-hidden="true" className="shrink-0 text-primary" size={20} />
+      <Smartphone aria-hidden="true" className="shrink-0 text-accent-strong" size={20} />
       <p>Mở ứng dụng ReleasePass bằng tài khoản này để quản lý thẻ và PIN. Kiểm tra hạn khóa ký và PIN trước khi ký duyệt.</p>
     </div>
   </ReadPage>

@@ -91,7 +91,7 @@ function VerificationResult({ result, title }: { result: Verification; title: st
     <ul className="divide-y divide-border">
       {(Object.keys(verificationLabels) as (keyof typeof verificationLabels)[]).map((key) => <li key={key} className="py-3">
         <span className="font-medium">{verificationLabels[key]}</span>
-        <strong className={result[key].ok ? 'ml-2 text-primary' : 'ml-2 text-destructive'}>{result[key].ok ? 'Đạt' : 'Không đạt'}</strong>
+        <strong className={result[key].ok ? 'ml-2 text-[#24653f]' : 'ml-2 text-destructive'}>{result[key].ok ? 'Đạt' : 'Không đạt'}</strong>
         {result[key].reason && <p className="text-sm text-muted-foreground">{result[key].reason}</p>}
       </li>)}
     </ul>

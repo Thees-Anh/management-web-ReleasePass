@@ -1,49 +1,75 @@
 @import "tailwindcss";
 
+/*
+ * ReleasePass theme: dark ink sidebar, warm bronze accent, cream ground.
+ * Every text/background pair below passes WCAG AA (4.5:1) at body sizes.
+ */
 :root {
-  --background: #f8fafc;
-  --foreground: #1e293b;
+  --background: #f5f3ef;
+  --foreground: #17150f;
   --card: #ffffff;
-  --card-foreground: #1e293b;
-  --primary: #047857;
+  --card-foreground: #17150f;
+  --primary: #17150f;
   --primary-foreground: #ffffff;
-  --muted: #eaeff3;
-  --muted-foreground: #475569;
-  --border: #e2e8f0;
-  --ring: #047857;
-  --destructive: #b91c1c;
+  --accent: #c4a27a;
+  --accent-foreground: #17150f;
+  --accent-soft: #f5ede2;
+  --accent-strong: #8a6a3f;
+  --muted: #f1ede6;
+  --muted-foreground: #6b665e;
+  --border: #ece8e1;
+  --input: #e2ddd4;
+  --ring: #c4a27a;
+  --destructive: #a1342a;
+  --sidebar: #121211;
+  --sidebar-foreground: #b9b5ad;
+  --sidebar-muted: #8c877e;
+  --sidebar-hover: #1f1e1b;
 }
 
 @theme inline {
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-strong: var(--accent-strong);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
 }
 
 @layer base {
-  body { @apply bg-background font-sans text-foreground; }
+  body { @apply bg-background font-sans text-foreground antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  input, select, textarea { @apply border-input; }
 }
 
 @layer components {
-  .panel { @apply rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6; }
-  .section-title { @apply flex items-center gap-2 text-lg font-semibold tracking-tight; }
-  .section-title svg { @apply shrink-0 text-primary; }
+  .panel { @apply rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6; }
+  .section-title { @apply flex items-center gap-2 text-base font-bold tracking-tight; }
+  .section-title svg { @apply shrink-0 text-accent-strong; }
+  .icon-chip { @apply inline-grid shrink-0 place-items-center rounded-full bg-accent-soft text-accent-strong; }
 }
 
 @layer components {
-  .read-table th, .read-table td { @apply px-4 py-3 align-middle; }
-  .read-table tbody tr { @apply bg-white hover:bg-slate-50; }
-  .read-button { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3 text-sm font-semibold text-primary hover:bg-muted disabled:cursor-default disabled:opacity-60; }
-  .read-select { @apply min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm; }
-  .read-link { @apply inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4; }
+  .read-table th, .read-table td { @apply px-4 py-3.5 align-middle; }
+  .read-table th { @apply text-xs font-bold tracking-wide text-muted-foreground; }
+  .read-table tbody tr { @apply bg-white hover:bg-[#fbfaf7]; }
+  .read-button { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-input bg-white px-4 text-sm font-semibold text-foreground hover:bg-[#f7f4ef] disabled:cursor-default disabled:opacity-60; }
+  .read-select { @apply min-h-11 w-full rounded-xl border border-input bg-white px-3 text-sm; }
+  .read-link { @apply inline-flex min-h-11 items-center font-semibold text-accent-strong underline underline-offset-4 hover:text-[#5e4626]; }
 }
