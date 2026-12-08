@@ -58,11 +58,11 @@ test('phase6 quota admin creates and cancels a pending grant', async ({ page }) 
   await page.goto('/')
   await login(page, 'admin')
   await nav(page, 'Cấp hạn mức').click()
-  await page.getByLabel('Thẻ và chủ thẻ').selectOption({ index: 1 })
+  await page.getByLabel('Chủ thẻ').selectOption({ index: 1 })
   const form = page.getByRole('form', { name: 'Tạo khoản cấp' })
   await form.getByLabel('Số lượt ký').fill('9007199254740993')
   await form.getByLabel('Lý do').fill('Khoản cấp Phase 6')
-  await form.getByLabel('Hạn nhận (giờ Việt Nam)').fill('2099-06-01T10:00')
+  await form.getByLabel('Hạn nhận · giờ Việt Nam').fill('2099-06-01T10:00')
   await form.getByRole('button', { name: 'Tạo khoản cấp' }).click()
   const row = page.getByRole('row').filter({ hasText: 'Khoản cấp Phase 6' })
   await expect(row.getByText('9.007.199.254.740.993')).toBeVisible()
@@ -99,7 +99,8 @@ test('phase6 comparison and verification display independent API checks and reje
 
 async function releaseControl(page: Page) {
   await nav(page, 'Dự án & thành viên').click()
-  await page.getByRole('link', { name: 'Chính sách duyệt và khóa dự án' }).click()
+  await page.getByRole('link', { name: 'P1-Demo', exact: true }).click()
+  await page.getByRole('tab', { name: 'Phát hành' }).click()
 }
 
 async function signDual(page: Page, reason: string) {

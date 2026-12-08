@@ -28,6 +28,7 @@ if ($PromptFile) {
 
 $env:UV_CACHE_DIR = Join-Path $root '.cache/uv'
 $env:npm_config_cache = Join-Path $root '.cache/npm'
+$env:PLAYWRIGHT_BROWSER_CHANNEL = 'msedge'
 $uvPython = (Join-Path $env:APPDATA 'uv/python') -replace '\\', '/'
 $toolsDir = (Join-Path $root 'tools') -replace '\\', '/'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'

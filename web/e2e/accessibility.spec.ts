@@ -99,7 +99,8 @@ for (const width of [1440, 1280, 768, 390]) {
 test('gallery switches to a semantic list on mobile and uses the native confirmation dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/dev/ui')
-  await expect(page.getByRole('heading', { name: 'Thư viện giao diện' })).toBeVisible()
+  // The gallery is lazy-loaded; the first Vite transform can be slow in a full run.
+  await expect(page.getByRole('heading', { name: 'Thư viện giao diện' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('list', { name: 'Bản phát hành' })).toBeVisible()
   await expect(page.getByRole('table', { name: 'Bản phát hành' })).toBeHidden()
   await expectContrast(page.getByText('Chữ ký hợp lệ', { exact: true }))

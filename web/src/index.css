@@ -115,6 +115,7 @@
   .ui-dialog { @apply fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(32rem,calc(100%-32px))] overflow-auto rounded-panel border border-border bg-surface p-6 text-text-primary shadow-xl; }
   .ui-dialog::backdrop { background: rgb(15 23 42 / 60%); }
   .ui-drawer { @apply right-auto m-0 h-dvh max-h-dvh w-[min(20rem,calc(100%-24px))] rounded-none; }
+  .ui-drawer-wide { @apply left-auto right-0 w-[min(38rem,100%)]; }
   .workspace { display: grid; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); }
   .workspace-sidebar { display: none; }
   @media (min-width: 768px) {

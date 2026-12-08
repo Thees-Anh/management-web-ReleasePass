@@ -63,10 +63,10 @@ test('switches project and shows only the signed-in owner’s card notices', asy
   await expect(page).toHaveURL(/\/login$/)
 
   await login(page, 'admin')
-  await expect(page.getByText('Hiện không có cảnh báo thẻ.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Việc cần xử lý' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Dự án', exact: true }).selectOption({ label: 'P2-Other' })
-  await expect(page.getByText('Chưa có lượt triển khai')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Yêu cầu phát hành' }).getByText('0', { exact: true })).toHaveCount(6)
+  await expect(page.getByText('Dự án đang chọn · P2-Other')).toBeVisible()
+  await expect(page.locator('article').filter({ hasText: 'Triển khai chưa rõ kết quả' }).getByText('0', { exact: true })).toBeVisible()
 })
 
 test('blocks repeated login and displays correlation ID with a countdown', async ({ page }) => {

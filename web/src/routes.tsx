@@ -1,7 +1,7 @@
 import { FrozenBanner } from '@/features/extended/FrozenBanner'
-import { ControlPage } from '@/features/extended/ControlPage'
 import { ComparisonPage, VerificationPage } from '@/features/extended/EvidencePages'
-import { MyQuotaPage, QuotaGrantsPage } from '@/features/extended/QuotaPages'
+import { MyQuotaPage } from '@/features/extended/QuotaPages'
+import { QuotaGrantsPage } from '@/features/admin/QuotaGrantsPage'
 import { ProfilePage } from '@/features/extended/ProfilePage'
 import { UsersPage } from '@/features/admin/UsersPage'
 import { ProjectsPage } from '@/features/admin/ProjectsPage'
@@ -102,8 +102,9 @@ function PersonalCardRoute({ page: Page }: { page: ComponentType<Workspace> }) {
 
 function ControlRoute() {
   const { id } = useParams()
-  const { user, project } = useOutletContext<Workspace>()
-  return id && hasSystemCapability(user, 'admin.release_control') ? <ControlPage projectId={id} name={project?.id === id ? project.name : undefined} /> : <Forbidden />
+  const { user } = useOutletContext<Workspace>()
+  return id && hasSystemCapability(user, 'admin.release_control')
+    ? <Navigate to={`/admin/projects/${id}?tab=release`} replace /> : <Forbidden />
 }
 
 function EvidenceRoute({ compare }: { compare?: boolean }) {
@@ -150,6 +151,8 @@ export function AppRoutes() {
       <Route path="/my-receipts" element={<PersonalCardRoute page={MyReceiptsPage} />} />
       <Route path="/admin/projects/:id/release-control" element={<ControlRoute />} />
       <Route path="/admin/users" element={<AdminPage page={UsersPage} action="admin.users" />} />
+      <Route path="/admin/users/:userId" element={<AdminPage page={UsersPage} action="admin.users" />} />
+      <Route path="/admin/projects/:id" element={<AdminPage page={ProjectsPage} action="admin.projects" />} />
       <Route path="/admin/projects" element={<AdminPage page={ProjectsPage} action="admin.projects" />} />
       <Route path="/admin/environments" element={<AdminPage page={EnvironmentsPage} action="admin.environments" />} />
       <Route path="/admin/cards" element={<AdminPage page={CardsPage} action="admin.cards" />} />

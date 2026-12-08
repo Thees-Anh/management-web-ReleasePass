@@ -30,6 +30,25 @@ export const handlers = [
   ...evidenceHandlers,
   ...controlHandlers,
   ...extendedErrorHandlers,
+  http.get('/api/projects/:id/work-summary', ({ request, params }) => authenticated(request, (user) => {
+    const id = String(params.id)
+    if (!canRead(user, id)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc dự án.')
+    const scoped = requests.filter((item) => item.project_id === id)
+    const pending = scoped.filter((item) => canSign(user, item) && !approvals.some((approval) =>
+      approval.request_id === item.id && approval.revision === item.revision && approval.approver_id === user.id))
+    const projectJobs = jobs.filter((job) => scoped.some((item) => item.id === job.request_id))
+    const ownCards = cards.filter((card) => card.owner_id === user.id && card.status === 'ACTIVE')
+    const counts: Record<string, number> = {}
+    for (const item of scoped.filter((item) => item.requester_id === user.id)) counts[item.status] = (counts[item.status] ?? 0) + 1
+    return HttpResponse.json({
+      assigned_to_me_pending: pending.length,
+      my_requests_by_status: counts,
+      deployments: { started: projectJobs.filter((job) => job.status === 'STARTED').length,
+        unknown: projectJobs.filter((job) => job.status === 'UNKNOWN').length },
+      card_warnings: { key: ownCards.filter((card) => card.key_status !== 'VALID').length,
+        pin: ownCards.filter((card) => card.pin_status !== 'VALID').length },
+    }, { headers: responseHeaders(request) })
+  })),
   http.get('/api/health', ({ request }) =>
     HttpResponse.json<HealthResponse>({ status: 'ok' }, { headers: responseHeaders(request) })),
   http.post('/api/auth/login', async ({ request }) => {
@@ -189,8 +208,16 @@ export const handlers = [
       })
     })
   }),
-  http.get('/api/cards', ({ request }) => authenticated(request, (user) =>
-    HttpResponse.json(cards.filter((card) => user.is_admin || card.owner_id === user.id), { headers: responseHeaders(request) }))),
+  http.get('/api/cards', ({ request }) => authenticated(request, (user) => {
+    const params = new URL(request.url).searchParams
+    const status = params.get('status')
+    const ownerQuery = params.get('owner_query')?.toLowerCase() ?? ''
+    const items = cards.filter((card) => (user.is_admin || card.owner_id === user.id) && (!status || card.status === status)).map((card) => {
+      const name = accounts.find((account) => account.id === card.owner_id)?.username ?? card.owner_id
+      return { ...card, owner_username: name, owner_display_name: name }
+    }).filter((card) => card.owner_username.toLowerCase().includes(ownerQuery))
+    return HttpResponse.json(items, { headers: responseHeaders(request) })
+  })),
   cardDetailHandler,
   http.get('/api/me/receipt-archives', ({ request }) => authenticated(request, (user) => {
     const query = new URL(request.url).searchParams

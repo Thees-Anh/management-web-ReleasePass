@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ReadUI'
 import { formatEpochSeconds } from '@/lib/format'
 import { requestLabels, type Job, type RequestStatus } from '@/types/phase-one'
 import type { Workspace } from '@/components/WorkspaceLayout'
+import { AdminDashboard } from './AdminDashboard'
 import { InstallChart, StatusDonut, type DonutSegment } from './charts'
 
 async function loadJobs(projectId: string, signal: AbortSignal) {
@@ -34,7 +35,11 @@ const statusColors: Record<RequestStatus, string> = {
 const DAY = 86_400
 
 export function DashboardPage() {
-  const { user, project } = useOutletContext<Workspace>()
+  const workspace = useOutletContext<Workspace>()
+  return workspace.user.is_admin ? <AdminDashboard {...workspace} /> : <ProjectDashboard {...workspace} />
+}
+
+function ProjectDashboard({ user, project }: Workspace) {
   const id = project?.id ?? ''
   const [range, setRange] = useState<7 | 30>(30)
   const requests = useQuery({

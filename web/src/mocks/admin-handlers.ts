@@ -102,8 +102,27 @@ function cardRead(request: Request, id: string, read: (card: Card) => Card | Car
 
 const policies = ['rotation', 'pin'] as const
 export const adminHandlers = [
-  http.get('/api/users', ({ request }) => admin(request, () =>
-    HttpResponse.json(accounts.map(viewUser), { headers: responseHeaders(request) }))),
+  http.get('/api/users', ({ request }) => admin(request, () => {
+    const params = new URL(request.url).searchParams
+    const query = params.get('query')?.toLowerCase() ?? ''
+    const active = params.get('active')
+    const offset = Number(params.get('offset') ?? 0)
+    const limit = Number(params.get('limit') ?? accounts.length)
+    if (!Number.isInteger(offset) || offset < 0) return invalidField(request, 'offset', 'Vị trí không hợp lệ.')
+    if (params.has('limit') && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+      return invalidField(request, 'limit', 'Giới hạn từ 1 đến 100.')
+    }
+    const items = accounts.filter((account) => account.username.toLowerCase().includes(query)
+      && (active === null || String(account.active) === active)).sort((a, b) => a.username.localeCompare(b.username))
+    return HttpResponse.json(items.slice(offset, offset + limit).map(viewUser), { headers: responseHeaders(request) })
+  })),
+  http.get('/api/users/:id', ({ request, params }) => admin(request, () => {
+    const account = accounts.find((item) => item.id === params.id)
+    if (!account) return missing(request)
+    return HttpResponse.json({ ...viewUser(account), memberships: account.memberships,
+      has_active_card: cards.some((card) => card.owner_id === account.id && card.status === 'ACTIVE') },
+    { headers: responseHeaders(request) })
+  })),
   http.post('/api/users', ({ request }) => write(request, z.object({ username: text, password: z.string().min(1) }).strict(),
     async ({ username, password }, actor) => {
       const salt = crypto.randomUUID()

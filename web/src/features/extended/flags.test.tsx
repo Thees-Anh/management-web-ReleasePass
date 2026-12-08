@@ -4,7 +4,8 @@ import { accounts } from '@/mocks/seed'
 import { ControlPage } from './ControlPage'
 import { ComparisonPage, VerificationPage } from './EvidencePages'
 import { ProfilePage } from './ProfilePage'
-import { MyQuotaPage, QuotaGrantsPage } from './QuotaPages'
+import { MyQuotaPage } from './QuotaPages'
+import { QuotaGrantsPage } from '@/features/admin/QuotaGrantsPage'
 
 vi.mock('@/config/features', () => ({
   isMockMode: false,

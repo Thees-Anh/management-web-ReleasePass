@@ -1,17 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { extendedApi } from '@/api/endpoints/phase-six'
-import { readApi } from '@/api/endpoints/phase-two'
-import { createJsonMutationIntent } from '@/api/idempotency'
-import { useSession } from '@/auth/session-context'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable } from '@/components/ReadUI'
 import { features } from '@/config/features'
-import { KeyedAdminForm } from '@/features/admin/AdminForm'
-import { MutationFeedback } from '@/features/developer/MutationFeedback'
-import { useIdempotentMutation } from '@/features/developer/useIdempotentMutation'
 import { HandoffPanel } from '@/features/handoff/HandoffPanel'
 import { pollAllowed } from '@/features/handoff/polling'
-import { ReasonDialog } from '@/features/handoff/ReasonDialog'
 import { grantLabels, type Grant, type Quota, type Transaction } from '@/types/extended'
 import type { Me } from '@/types/phase-one'
 import { Unavailable } from './Unavailable'
@@ -109,35 +102,7 @@ function Evidence({ item }: { item: Transaction }) {
   </details>
 }
 
-export function QuotaGrantsPage() {
-  return features.quotaGrants ? <AdminGrants /> : <Unavailable title="Cấp hạn mức" />
-}
-
-function AdminGrants() {
-  const [selected, select] = useState('')
-  const cards = useQuery({ queryKey: ['cards'], queryFn: ({ signal }) => readApi.cards(signal) })
-  const client = useQueryClient()
-  return <ReadPage title="Cấp hạn mức"><section className="panel space-y-4">
-    <QueryView query={cards}>{(items) => items.length === 0 ? <EmptyState>Chưa có thẻ đăng ký.</EmptyState> : <>
-      <label className="block max-w-xl space-y-1 text-sm font-medium"><span>Thẻ và chủ thẻ</span>
-        <select className="read-select" value={selected} onChange={(event) => select(event.target.value)}>
-          <option value="">Chọn thẻ</option>{items.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.owner_id}</option>)}
-        </select>
-      </label>
-      {selected && <KeyedAdminForm key={selected} title="Tạo khoản cấp" submitLabel="Tạo khoản cấp"
-        fields={[
-          { name: 'amount', label: 'Số lượt ký', pattern: '[1-9][0-9]*' },
-          { name: 'reason', label: 'Lý do' },
-          { name: 'claim_expires_at', label: 'Hạn nhận (giờ Việt Nam)', type: 'datetime-local' },
-        ]} serialize={(data) => ({ amount: String(data.get('amount')), reason: String(data.get('reason')).trim(),
-          claim_expires_at: Date.parse(String(data.get('claim_expires_at')) + ':00+07:00') / 1000 })}
-        action={(intent) => extendedApi.createGrant(selected, intent)}
-        onSaved={() => void client.invalidateQueries({ queryKey: ['quota-grants', selected] })} />}
-    </>}</QueryView>
-  </section>{selected && <Grants key={selected} card={selected} />}</ReadPage>
-}
-
-function Grants({ card, user }: { card: string; user?: Me }) {
+function Grants({ card, user }: { card: string; user: Me }) {
   const [pages, setPages] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [selected, select] = useState<Grant>()
@@ -162,23 +127,10 @@ function Grants({ card, user }: { card: string; user?: Me }) {
           {page.items.map((item) => <tr key={item.id}><td>{quantity(item.amount)}</td><td>{item.reason}</td>
             <td><EpochTime seconds={item.claim_expires_at} /></td><td>{grantLabels[item.status]}</td>
             <td>{item.status === 'PENDING_ACCEPTANCE' && <button type="button" className="read-button"
-              onClick={() => select(item)}>{user ? 'Nhận trên app' : 'Hủy khoản cấp'}</button>}</td></tr>)}
+              onClick={() => select(item)}>Nhận trên app</button>}</td></tr>)}
         </ReadTable>}
       <Pager cursor={cursor} next={page.next_cursor} advance={(next) => setPages([...pages, next])} back={() => setPages(pages.slice(0, -1))} />
     </>}</QueryView>
-    {selected && (user ? <HandoffPanel kind="grant" id={selected.id} username={user.username} simulate={!!query.data?.items.some((item) => item.id === selected.id && item.status === 'PENDING_ACCEPTANCE')} onClose={() => select(undefined)} />
-      : <CancelGrant item={selected} onClose={() => select(undefined)} />)}
+    {selected && <HandoffPanel kind="grant" id={selected.id} username={user.username} simulate={!!query.data?.items.some((item) => item.id === selected.id && item.status === 'PENDING_ACCEPTANCE')} onClose={() => select(undefined)} />}
   </section>
-}
-
-function CancelGrant({ item, onClose }: { item: Grant; onClose: () => void }) {
-  const client = useQueryClient()
-  const { maintenance } = useSession()
-  const refresh = () => void client.invalidateQueries({ queryKey: ['quota-grants', item.card_id] })
-  const mutation = useIdempotentMutation(() => { refresh(); onClose() }, refresh)
-  return <ReasonDialog title="Hủy khoản cấp" confirmLabel="Xác nhận hủy" pending={mutation.pending}
-    disabled={!!maintenance} onClose={onClose} onSubmit={(reason) => mutation.run(
-      createJsonMutationIntent({ reason, expected_version: item.version }),
-      (intent) => extendedApi.cancelGrant(item.id, intent),
-    )}><MutationFeedback {...mutation} disabled={!!maintenance} /></ReasonDialog>
 }

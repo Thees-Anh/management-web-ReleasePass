@@ -1,9 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
 
-export function Tabs({ label, items }: { label: string; items: { id: string; label: string; content: ReactNode }[] }) {
+export function Tabs({ label, items, value, onChange }: { label: string; value?: string; onChange?: (id: string) => void; items: { id: string; label: string; content: ReactNode }[] }) {
   const id = useId()
-  const [selected, select] = useState(items[0]?.id)
-  const active = items.find((item) => item.id === selected) ?? items[0]
+  const [selected, setSelected] = useState(items[0]?.id)
+  const select = onChange ?? setSelected
+  const active = items.find((item) => item.id === (value ?? selected)) ?? items[0]
   if (!active) return null
   return <div>
     <div role="tablist" aria-label={label} className="flex flex-wrap gap-2 border-b border-border pb-2">

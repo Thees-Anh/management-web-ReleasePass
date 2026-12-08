@@ -1,8 +1,10 @@
 import { apiJson, apiRequest } from '@/api/client'
 import { mutationOptions, type MutationIntent } from '@/api/idempotency'
-import type { ApkPolicy, AuditEvent, CardKey, Runner, RunnerToken, User } from '@/types/admin'
+import type { ApkPolicy, AuditEvent, CardKey, Runner, RunnerToken, User, UserDetail, GrantListPage, WorkSummary } from '@/types/admin'
 import type { Card, Device, Environment, Project, Role } from '@/types/phase-one'
 import type { Member } from '@/types/phase-two'
+
+import type { components } from '@/types/generated/api'
 
 const segment = encodeURIComponent
 function write<T>(path: string, json: unknown, method = 'POST') {
@@ -13,7 +15,10 @@ function create<T>(path: string, intent: MutationIntent) {
 }
 
 export const adminApi = {
-  users: (signal: AbortSignal) => apiJson<User[]>('/users', { signal }),
+  users: (signal: AbortSignal, query = new URLSearchParams()) => apiJson<User[]>(`/users?${query}`, { signal }),
+  user: (id: string, signal: AbortSignal) => apiJson<UserDetail>(`/users/${segment(id)}`, { signal }),
+  grants: (query: URLSearchParams, signal: AbortSignal) => apiJson<GrantListPage>(`/quota-grants?${query}`, { signal }),
+  workSummary: (id: string, signal: AbortSignal) => apiJson<WorkSummary>(`/projects/${segment(id)}/work-summary`, { signal }),
   createUser: (username: string, password: string) => write<User>('/users', { username, password }),
   userState: (id: string, active: boolean) => write<User>(`/users/${segment(id)}/state`, { active }),
   createProject: (name: string) => write<Project>('/projects', { name }),
@@ -29,6 +34,7 @@ export const adminApi = {
     method: 'POST', ...mutationOptions(intent), cache: 'no-store',
   }),
   bindRunner: (id: string, runner_id: string) => write<Device>(`/devices/${segment(id)}/runner`, { runner_id }),
+  activeCards: (signal: AbortSignal) => apiJson<components['schemas']['CardRegistryItem'][]>('/cards?status=ACTIVE', { signal }),
   card: (id: string, signal: AbortSignal) => apiJson<Card>(`/cards/${segment(id)}`, { signal }),
   keys: (id: string, signal: AbortSignal) => apiJson<CardKey[]>(`/cards/${segment(id)}/keys`, { signal }),
   revokeCard: (id: string, reason: string) => write<Card>(`/cards/${segment(id)}/revoke`, { reason }),

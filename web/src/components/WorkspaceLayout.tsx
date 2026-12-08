@@ -70,7 +70,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
     select(id)
     void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) || queryKey.includes(project?.id ?? '') })
     void client.invalidateQueries({ queryKey: ['me'] })
-    if (routeProject) navigate(location.pathname.replace('/' + routeProject + '/', '/' + id + '/'))
+    if (routeProject) navigate(location.pathname.replace(routeProject, id) + location.search)
     else if (location.pathname.startsWith('/requests/')) navigate('/dashboard')
   }
 

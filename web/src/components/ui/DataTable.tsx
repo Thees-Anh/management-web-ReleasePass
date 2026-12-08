@@ -9,13 +9,13 @@ type Column<T> = {
   id: string; label: string; render: (row: T) => ReactNode; compare?: (left: T, right: T) => number
 }
 
-export function DataTable<T>({ label, rows, columns, rowKey, pageSize = 20, loading, error, emptyMessage = 'Chưa có dữ liệu.' }: {
+export function DataTable<T>({ label, rows, columns, rowKey, pageSize = 20, pagination = true, loading, error, emptyMessage = 'Chưa có dữ liệu.' }: {
   label: string; rows: readonly T[]; columns: Column<T>[]; rowKey: (row: T) => string
-  pageSize?: number; loading?: boolean; error?: string; emptyMessage?: string
+  pageSize?: number; pagination?: boolean; loading?: boolean; error?: string; emptyMessage?: string
 }) {
   const [sort, setSort] = useState<{ id: string; descending: boolean }>()
   const [requestedPage, setPage] = useState(0)
-  const size = Math.max(1, Math.floor(pageSize) || 1)
+  const size = pagination ? Math.max(1, Math.floor(pageSize) || 1) : Math.max(1, rows.length)
   const pageCount = Math.max(1, Math.ceil(rows.length / size))
   const page = Math.min(requestedPage, pageCount - 1)
   const compare = columns.find(({ id }) => sort?.id === id)?.compare
@@ -63,12 +63,12 @@ export function DataTable<T>({ label, rows, columns, rowKey, pageSize = 20, load
         </div>)}</dl>
       </li>)}</ul>
     </div>
-    <nav aria-label={`Phân trang ${label}`} className="flex flex-wrap items-center justify-between gap-2">
+    {pagination && <nav aria-label={`Phân trang ${label}`} className="flex flex-wrap items-center justify-between gap-2">
       <span role="status">{page * size + 1}–{Math.min((page + 1) * size, rows.length)} / {rows.length}</span>
       <div className="flex gap-2">
         <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button>
         <Button variant="secondary" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>Tiếp</Button>
       </div>
-    </nav>
+    </nav>}
   </section>
 }
