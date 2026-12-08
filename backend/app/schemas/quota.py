@@ -62,6 +62,19 @@ class GrantView(View):
     operation_id: str | None
 
 
+class GrantListItem(GrantView):
+    owner_username: str
+    owner_display_name: str
+    granted_by_username: str
+
+
+class GrantListPage(View):
+    items: list[GrantListItem]
+    total: int
+    limit: int
+    offset: int
+
+
 class ClaimInput(Input):
     card_id: str
 

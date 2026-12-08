@@ -2,6 +2,7 @@ import csv
 from hashlib import sha256
 from io import StringIO
 from time import time
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import select
@@ -9,9 +10,8 @@ from starlette.responses import FileResponse
 
 from app.config import Settings
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Role, User
+from app.models.accounts import User
 from app.models.approvals import Approval, ApprovalStatus, Revocation
-from app.models.cards import Card
 from app.models.foundation import AuditEvent
 from app.models.inventory import Artifact, Device, Environment, Runner
 from app.models.release_controls import ApprovalGroup, GroupStatus
@@ -22,8 +22,10 @@ from app.routers.inventory import Key, body_hash, json_response, row_or_404
 from app.routers.releases import get_release
 from app.schemas.approvals import ReasonInput, RevocationView
 from app.schemas.deployments import (
+    ArtifactLabel,
     AuditView,
     Bundle,
+    DeploymentListItem,
     DeploymentView,
     DeviceDeployments,
     History,
@@ -32,18 +34,27 @@ from app.schemas.deployments import (
     ReportInput,
     ReportResult,
 )
-from app.security.permissions import require_project_read, require_project_role
+from app.security.policy import (
+    Action,
+    hidden_resource,
+    require_capability,
+    require_job_runner,
+    require_prepare,
+    require_preparer,
+    require_project_read,
+    require_runner_binding,
+)
 from app.security.runner_tokens import RunnerIdentity
-from app.security.tokens import Admin, Authenticated, Database, auth_invalid
+from app.security.tokens import Authenticated, Database, MarkUnknown, ReadAudit
 from app.services.accounts import audit
 from app.services.approvals import approval_view
 from app.services.audit import read_audit_payload
 from app.services.deployment_state import current_deployment
 from app.services.deployments import (
     deployment_view,
+    lock_approval_actors,
     require_available,
     require_deployable,
-    require_runner_binding,
     validate_runner,
 )
 from app.services.quota import require_reconciled
@@ -73,16 +84,9 @@ def get_job(db: Database, deployment_id: str) -> Deployment:
 def runner_job(db: Database, runner: Runner, deployment_id: str) -> tuple[Deployment, Device]:
     job = get_job(db, deployment_id)
     device = db.get_one(Device, job.device_id)
-    if job.runner_id != runner.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Deployment belongs to another runner.")
+    require_job_runner(job, runner)
     require_runner_binding(device, runner.id)
     return job, device
-
-
-def check_preparer(db: Database, user: User, job: Deployment, project_id: str) -> None:
-    require_project_role(db, user, project_id, Role.OPERATOR)
-    if job.prepared_by != user.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Operator did not prepare this deployment.")
 
 
 @router.post("/deployments/prepare", response_model=DeploymentView)
@@ -107,7 +111,12 @@ def prepare_group(
 ) -> Response:
     group = db.get(ApprovalGroup, body.approval_group_id)
     if group is None:
-        raise ApiError(409, ErrorCode.APPROVAL_GROUP_INVALID, "Approval group not found.")
+        raise hidden_resource(
+            identity.user,
+            "Approval group not found.",
+            status=409,
+            code=ErrorCode.APPROVAL_GROUP_INVALID,
+        )
     release = get_release(db, identity.user, group.request_id)
     return prepare_job(db, identity.user, key, request, release, body, group=group)
 
@@ -131,27 +140,33 @@ def prepare_job(
     approval: Approval | None = None,
     group: ApprovalGroup | None = None,
 ) -> Response:
-    require_project_role(db, user, release.project_id, Role.OPERATOR)
+    require_prepare(db, user, release)
 
     def operation() -> Response:
         project_or_404(db, release.project_id, lock=True)
         db.refresh(release, with_for_update=True)
-        require_unfrozen(db, release.project_id)
-        require_reconciled(db)
-        require_project_role(db, user, release.project_id, Role.OPERATOR)
         device = row_or_404(db, Device, release.device_id, lock=True)
+        runner = row_or_404(db, Runner, body.runner_id, lock=True)
+        approvals = []
         if group is not None:
             db.refresh(group, with_for_update=True)
-            require_group_deployable(db, group, release)
-            for member in group_approvals(db, group, lock=True):
-                require_deployable(db, member, release)
+            approvals = group_approvals(db, group, lock=True)
         elif approval is not None:
             db.refresh(approval, with_for_update=True)
-            if approval.group_id is not None or release.approver_ids is not None:
-                raise ApiError(409, ErrorCode.APPROVAL_GROUP_INVALID, "Prepare the approval group.")
-            require_deployable(db, approval, release)
+            approvals = [approval]
+        lock_approval_actors(db, user, approvals)
+        require_prepare(db, user, release)
+        require_unfrozen(db, release.project_id)
+        require_reconciled(db, card_ids={member.card_id for member in approvals})
+        if group is not None:
+            require_group_deployable(db, group, release)
+        elif approval is not None and (
+            approval.group_id is not None or release.approver_ids is not None
+        ):
+            raise ApiError(409, ErrorCode.APPROVAL_GROUP_INVALID, "Prepare the approval group.")
+        for member in approvals:
+            require_deployable(db, member, release)
         require_runner_binding(device, body.runner_id)
-        runner = row_or_404(db, Runner, body.runner_id, lock=True)
         if not runner.active:
             raise ApiError(409, ErrorCode.INVALID_STATE, "Runner is disabled.")
         require_available(db, device.id)
@@ -171,6 +186,44 @@ def prepare_job(
         return json_response(deployment_view(job, settings_for(request)))
 
     return key.execute(f"user:{user.id}", body_hash(body), operation)
+
+
+@router.get("/deployments")
+def list_deployments(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+    prepared_by_me: bool = False,
+    status: DeploymentStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[DeploymentListItem]:
+    require_project_read(db, identity.user, project_id)
+    project_or_404(db, project_id)
+    statement = (
+        select(Deployment, Device.name, Artifact, User.username)
+        .join(ReleaseRequest, ReleaseRequest.id == Deployment.request_id)
+        .join(Device, Device.id == Deployment.device_id)
+        .join(Artifact, Artifact.id == ReleaseRequest.artifact_id)
+        .join(User, User.id == Deployment.prepared_by)
+        .where(ReleaseRequest.project_id == project_id)
+    )
+    if prepared_by_me:
+        statement = statement.where(Deployment.prepared_by == identity.user.id)
+    if status is not None:
+        statement = statement.where(Deployment.status == status)
+    rows = db.execute(
+        statement.order_by(Deployment.prepared_at.desc(), Deployment.id).limit(limit).offset(offset)
+    )
+    return [
+        DeploymentListItem(
+            **DeploymentView.model_validate(job).model_dump(),
+            device_name=device_name,
+            artifact=ArtifactLabel.model_validate(artifact),
+            prepared_by_username=username,
+        )
+        for job, device_name, artifact, username in rows
+    ]
 
 
 @router.get("/deployments/{deployment_id}")
@@ -213,7 +266,7 @@ def device_jobs(
 @router.post("/deployments/{deployment_id}/mark-unknown")
 def mark_unknown(
     db: Database,
-    admin: Admin,
+    admin: MarkUnknown,
     request: Request,
     deployment_id: str,
     body: ReasonInput,
@@ -292,18 +345,18 @@ def runner_commit(
 ) -> Response:
     job, device = runner_job(db, runner, deployment_id)
     user = identity.user
-    release = get_release(db, user, job.request_id)
-    check_preparer(db, user, job, release.project_id)
+    release = db.get_one(ReleaseRequest, job.request_id)
+    require_preparer(db, user, job, release)
 
     def operation() -> Response:
         project_or_404(db, release.project_id, lock=True)
         db.refresh(release, with_for_update=True)
         db.refresh(device, with_for_update=True)
         db.refresh(job, with_for_update=True)
+        require_job_runner(job, runner)
         require_runner_binding(device, runner.id)
         validate_runner(db, runner)
         require_unfrozen(db, release.project_id)
-        require_reconciled(db)
         if job.status != DeploymentStatus.PREPARED:
             raise ApiError(409, ErrorCode.INVALID_STATE, "Deployment cannot commit.")
         group = (
@@ -317,24 +370,9 @@ def runner_commit(
             approvals = [db.get_one(Approval, job.approval_id, with_for_update=True)]
         else:
             raise ApiError(409, ErrorCode.INVALID_STATE, "Deployment approval is missing.")
-        user_ids = {user.id, *(row.approver_id for row in approvals)}
-        locked_users = db.scalars(
-            select(User)
-            .where(User.id.in_(user_ids))
-            .order_by(User.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).all()
-        if not next(actor for actor in locked_users if actor.id == user.id).active:
-            raise auth_invalid()
-        check_preparer(db, user, job, release.project_id)
-        db.scalars(
-            select(Card)
-            .where(Card.id.in_({row.card_id for row in approvals}))
-            .order_by(Card.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).all()
+        lock_approval_actors(db, user, approvals)
+        require_preparer(db, user, job, release)
+        require_reconciled(db, card_ids={approval.card_id for approval in approvals})
         if group is not None:
             require_group_deployable(db, group, release)
         for approval in approvals:
@@ -468,7 +506,7 @@ def project_history_csv(
     request: Request,
     project_id: str,
 ) -> Response:
-    require_project_read(db, identity.user, project_id)
+    require_capability(db, identity.user, project_id, Action.HISTORY_EXPORT)
     project_or_404(db, project_id)
     rows = db.scalars(
         select(Deployment)
@@ -501,7 +539,7 @@ def project_history_csv(
 @router.get("/audit-events")
 def audit_history(
     db: Database,
-    admin: Admin,
+    admin: ReadAudit,
     request: Request,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[AuditView]:

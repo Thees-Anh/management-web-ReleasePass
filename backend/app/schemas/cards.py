@@ -84,6 +84,11 @@ class CardView(View):
     last_sign_counter: str
 
 
+class CardRegistryItem(CardView):
+    owner_username: str
+    owner_display_name: str
+
+
 class CardKeyView(View):
     card_id: str
     key_version: int

@@ -1,13 +1,16 @@
 from collections import defaultdict
+from dataclasses import replace
+from hmac import digest
 from time import time
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import LoginSession, Membership, Project, Role, User
-from app.models.cards import Profile
+from app.models.cards import Card, CardStatus, Profile
 from app.schemas.accounts import (
     Credentials,
     LoginResult,
@@ -15,14 +18,24 @@ from app.schemas.accounts import (
     MembershipView,
     MemberView,
     MeView,
+    PasswordChange,
+    ProjectAccessView,
     ProjectInput,
     ProjectView,
+    UserDetail,
     UserState,
     UserView,
 )
-from app.security.permissions import require_project_read
-from app.security.tokens import Admin, Authenticated, Database
-from app.services.accounts import audit, login, passwords
+from app.security.policy import (
+    project_access,
+    project_capabilities,
+    require_account_state_change,
+    require_project_read,
+    system_capabilities,
+)
+from app.security.tokens import Authenticated, Database, ManageProjects, ManageUsers
+from app.services.accounts import audit, change_password, login, passwords
+from app.services.idempotency import Idempotency, require_idempotency
 
 router = APIRouter()
 
@@ -30,6 +43,25 @@ router = APIRouter()
 @router.post("/auth/login")
 def log_in(db: Database, request: Request, body: Credentials) -> LoginResult:
     return login(db, request, body)
+
+
+@router.post("/auth/change-password", status_code=204)
+def update_password(
+    db: Database,
+    request: Request,
+    identity: Authenticated,
+    body: PasswordChange,
+    key: Annotated[Idempotency, Depends(require_idempotency)],
+) -> Response:
+    def operation() -> Response:
+        change_password(db, request, identity, body)
+        return Response(status_code=204)
+
+    # Keep the persisted fingerprint resistant to offline password guessing.
+    fingerprint = digest(key.settings.audit_key_bytes, key.raw_body_hash or b"", "sha256")
+    return replace(key, raw_body_hash=fingerprint).execute(
+        f"user:{identity.user.id}", fingerprint, operation
+    )
 
 
 @router.post("/auth/logout", status_code=204)
@@ -45,27 +77,85 @@ def log_out(db: Database, request: Request, identity: Authenticated) -> Response
 def me(db: Database, identity: Authenticated) -> MeView:
     user = identity.user
     rows = db.execute(
-        select(Membership, Project.name)
-        .join(Project, Project.id == Membership.project_id)
-        .where(Membership.user_id == user.id)
+        select(Project.id, Project.name, Membership.role)
+        .outerjoin(
+            Membership, (Membership.project_id == Project.id) & (Membership.user_id == user.id)
+        )
+        .where(project_access(user))
         .order_by(Project.name, Project.id, Membership.role)
     )
-    memberships = [
-        MembershipView(project_id=row.project_id, project_name=name, role=row.role)
-        for row, name in rows
-    ]
-    return MeView(**UserView.model_validate(user).model_dump(), memberships=memberships)
+    memberships = []
+    roles_by_project: dict[tuple[str, str], list[Role]] = defaultdict(list)
+    for project_id, name, role in rows:
+        roles = roles_by_project[project_id, name]
+        if role is not None:
+            roles.append(role)
+            memberships.append(MembershipView(project_id=project_id, project_name=name, role=role))
+    return MeView(
+        **UserView.model_validate(user).model_dump(),
+        memberships=memberships,
+        projects=[
+            ProjectAccessView(
+                project_id=project_id,
+                project_name=name,
+                roles=roles,
+                capabilities=project_capabilities(user, roles),
+            )
+            for (project_id, name), roles in roles_by_project.items()
+        ],
+        system_capabilities=system_capabilities(user),
+    )
 
 
 @router.get("/users")
-def list_users(db: Database, admin: Admin) -> list[UserView]:
+def list_users(
+    db: Database,
+    admin: ManageUsers,
+    query: str | None = None,
+    active: bool | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[UserView]:
+    statement = select(User).order_by(User.username)
+    if query:
+        statement = statement.where(User.username.icontains(query, autoescape=True))
+    if active is not None:
+        statement = statement.where(User.active == active)
     return [
-        UserView.model_validate(user) for user in db.scalars(select(User).order_by(User.username))
+        UserView.model_validate(user) for user in db.scalars(statement.limit(limit).offset(offset))
     ]
 
 
+@router.get("/users/{user_id}")
+def user_detail(db: Database, admin: ManageUsers, user_id: str) -> UserDetail:
+    user = db.get(User, user_id)
+    if user is None:
+        raise ApiError(404, ErrorCode.NOT_FOUND, "User not found.")
+    rows = db.execute(
+        select(Project.id, Project.name, Membership.role)
+        .join(Membership, Membership.project_id == Project.id)
+        .where(Membership.user_id == user_id)
+        .order_by(Project.name, Project.id, Membership.role)
+    )
+    has_active_card = db.scalar(
+        select(
+            select(Card.id)
+            .where(Card.owner_id == user_id, Card.status == CardStatus.ACTIVE)
+            .exists()
+        )
+    )
+    return UserDetail(
+        **UserView.model_validate(user).model_dump(),
+        memberships=[
+            MembershipView(project_id=project_id, project_name=name, role=role)
+            for project_id, name, role in rows
+        ],
+        has_active_card=bool(has_active_card),
+    )
+
+
 @router.post("/users")
-def create_user(db: Database, admin: Admin, request: Request, body: Credentials) -> UserView:
+def create_user(db: Database, admin: ManageUsers, request: Request, body: Credentials) -> UserView:
     user = db.scalar(
         insert(User)
         .values(
@@ -84,13 +174,12 @@ def create_user(db: Database, admin: Admin, request: Request, body: Credentials)
 @router.post("/users/{user_id}/state")
 def set_user_state(
     db: Database,
-    admin: Admin,
+    admin: ManageUsers,
     request: Request,
     user_id: str,
     body: UserState,
 ) -> UserView:
-    if user_id == admin.id and not body.active:
-        raise ApiError(409, ErrorCode.INVALID_STATE, "You cannot disable your own account.")
+    require_account_state_change(admin, user_id, body.active)
     user = db.get(User, user_id, with_for_update=True)
     if user is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "User not found.")
@@ -108,20 +197,14 @@ def set_user_state(
 
 @router.get("/projects")
 def list_projects(db: Database, identity: Authenticated) -> list[ProjectView]:
-    query = select(Project).order_by(Project.name, Project.id)
-    if not identity.user.is_admin:
-        query = query.where(
-            Project.id.in_(
-                select(Membership.project_id).where(Membership.user_id == identity.user.id)
-            )
-        )
+    query = select(Project).where(project_access(identity.user)).order_by(Project.name, Project.id)
     return [ProjectView.model_validate(project) for project in db.scalars(query)]
 
 
 @router.post("/projects")
 def create_project(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     body: ProjectInput,
 ) -> ProjectView:
@@ -170,7 +253,7 @@ def list_members(db: Database, identity: Authenticated, project_id: str) -> list
 @router.post("/projects/{project_id}/members")
 def add_member(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     project_id: str,
     body: MembershipInput,
@@ -207,7 +290,7 @@ def add_member(
 @router.delete("/projects/{project_id}/members/{user_id}/{role}", status_code=204)
 def remove_member(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     project_id: str,
     user_id: str,
@@ -217,6 +300,7 @@ def remove_member(
     membership = db.get(Membership, (project_id, user_id, role))
     if membership is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "Membership not found.")
+    db.get_one(User, user_id, with_for_update=True)
     db.delete(membership)
     audit(
         db,

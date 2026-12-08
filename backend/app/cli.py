@@ -27,8 +27,7 @@ SEED_USERS = (
     ("dev1", False, ((0, Role.DEVELOPER),)),
     ("appr1", False, ((0, Role.APPROVER),)),
     ("appr2", False, ((0, Role.APPROVER),)),
-    ("op1", False, ((0, Role.OPERATOR),)),
-    ("aud1", False, ((0, Role.AUDITOR),)),
+    ("dev_appr", False, ((0, Role.DEVELOPER), (0, Role.APPROVER))),
     ("multi1", False, ((0, Role.DEVELOPER), (1, Role.APPROVER))),
     ("admin_appr", True, ((0, Role.APPROVER),)),
 )

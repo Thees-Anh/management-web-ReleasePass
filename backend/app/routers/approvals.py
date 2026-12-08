@@ -31,8 +31,13 @@ from app.security.card_signatures import (
     signed_counter_message,
     verify_card_signature,
 )
-from app.security.permissions import hidden_resource
-from app.security.tokens import Admin, Authenticated, Database
+from app.security.policy import (
+    hidden_resource,
+    require_approval_owner,
+    require_assigned_approver,
+    require_challenge_session,
+)
+from app.security.tokens import Authenticated, Database, EmergencyRevoke
 from app.services.accounts import audit
 from app.services.approvals import approval_view, revoke
 from app.services.cards import (
@@ -45,7 +50,7 @@ from app.services.cards import (
 from app.services.comparison import require_comparison
 from app.services.quota import apply_spend, require_quota
 from app.services.release_controls import group_approvals, require_group_open, require_unfrozen
-from app.services.requests import record_event, require_assigned_approver, require_status
+from app.services.requests import record_event, require_status
 
 router = APIRouter()
 
@@ -61,10 +66,7 @@ def find_challenge(db: Database, identity: Authenticated, challenge_id: str) -> 
     row = db.get(Challenge, challenge_id)
     if row is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "Signing challenge not found.")
-    if row.session_id != identity.session.id:
-        raise ApiError(
-            403, ErrorCode.CHALLENGE_SESSION_MISMATCH, "Challenge uses a different session."
-        )
+    require_challenge_session(row, identity.session.id)
     return row
 
 
@@ -89,8 +91,8 @@ def challenge_for(
     require_receipt_space(db, card)
     if decision != Decision.REVOKE_APPROVAL:
         require_quota(db, card)
-    if approval is not None and (approval.card_id != card.id or approval.approver_id != user.id):
-        raise ApiError(403, ErrorCode.APPROVER_MISMATCH, "Use the card that issued the approval.")
+    if approval is not None:
+        require_approval_owner(approval, user, card)
     art = db.get_one(Artifact, release.artifact_id)
     descriptor = Descriptor(
         domain="releasepass.decision.v1",
@@ -429,7 +431,7 @@ def release_approvals(
 @router.post("/approvals/{approval_id}/emergency-revoke")
 def emergency_revoke(
     db: Database,
-    admin: Admin,
+    admin: EmergencyRevoke,
     request: Request,
     approval_id: str,
     body: ReasonInput,

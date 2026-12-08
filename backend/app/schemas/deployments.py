@@ -84,3 +84,15 @@ class AuditView(View):
     correlation_id: str
     created_at: int
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ArtifactLabel(View):
+    package_name: str
+    version_name: str
+    version_code: str
+
+
+class DeploymentListItem(DeploymentView):
+    device_name: str
+    artifact: ArtifactLabel
+    prepared_by_username: str

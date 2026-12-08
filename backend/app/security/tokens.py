@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from time import time
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import LoginSession, User
-from app.security.permissions import require_admin
+from app.security.policy import Action, require_system_capability
 
 bearer = HTTPBearer(auto_error=False)
 Database = Annotated[Session, Depends(get_session)]
@@ -52,10 +53,23 @@ def authenticate(
     return Identity(row[0], row[1])
 
 
-def admin(identity: Annotated[Identity, Depends(authenticate)]) -> User:
-    require_admin(identity.user)
-    return identity.user
-
-
 Authenticated = Annotated[Identity, Depends(authenticate)]
-Admin = Annotated[User, Depends(admin)]
+
+
+def system_admin(action: Action) -> Callable[[Identity], User]:
+    def authorize(identity: Authenticated) -> User:
+        require_system_capability(identity.user, action)
+        return identity.user
+
+    return authorize
+
+
+ManageUsers = Annotated[User, Depends(system_admin(Action.ADMIN_USERS))]
+ManageProjects = Annotated[User, Depends(system_admin(Action.ADMIN_PROJECTS))]
+ManageEnvironments = Annotated[User, Depends(system_admin(Action.ADMIN_ENVIRONMENTS))]
+ManageCards = Annotated[User, Depends(system_admin(Action.ADMIN_CARDS))]
+ManageQuota = Annotated[User, Depends(system_admin(Action.ADMIN_QUOTA))]
+ManageReleaseControl = Annotated[User, Depends(system_admin(Action.ADMIN_RELEASE_CONTROL))]
+ReadAudit = Annotated[User, Depends(system_admin(Action.ADMIN_AUDIT))]
+EmergencyRevoke = Annotated[User, Depends(system_admin(Action.ADMIN_EMERGENCY_REVOKE))]
+MarkUnknown = Annotated[User, Depends(system_admin(Action.ADMIN_MARK_UNKNOWN))]

@@ -4,11 +4,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Membership, Role, User
+from app.models.accounts import User
 from app.models.approvals import Approval, ApprovalStatus, Revocation
 from app.models.cards import Card, CardKey, CardStatus
 from app.models.releases import ReleaseRequest
 from app.schemas.approvals import ApprovalView
+from app.security.policy import Action, has_capability
 from app.services.comparison import comparison_for
 
 
@@ -25,14 +26,8 @@ def effective_reasons(db: Session, approval: Approval, release: ReleaseRequest) 
     if approval.descriptor.get("comparison_version") != comparison.comparison_version:
         reasons.append("COMPARISON_STALE")
     approver = db.get(User, approval.approver_id)
-    if (
-        approver is None
-        or not approver.active
-        or db.get(
-            Membership,
-            (release.project_id, approval.approver_id, Role.APPROVER),
-        )
-        is None
+    if approver is None or not has_capability(
+        db, approver, release.project_id, Action.REQUEST_REVIEW
     ):
         reasons.append("APPROVER_INACTIVE_OR_ROLE_REMOVED")
     card = db.get(Card, approval.card_id)

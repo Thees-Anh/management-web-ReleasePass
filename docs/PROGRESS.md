@@ -19,6 +19,12 @@
 - B10 — Đã bổ sung kiểm tra xác thực toàn bộ route, chống dùng lại counter, giới hạn receipt, backup/restore và tài liệu Windows. Ruff, mypy, 30 test PostgreSQL 16, Alembic upgrade/check và export OpenAPI pass. Xem docs/ACCEPTANCE.md cho kết quả E2E và các ca còn mở.
 - Sửa sau review — Disable runner không còn khóa vĩnh viễn thiết bị có job STARTED/UNKNOWN và hủy job PREPARED của runner. Upload lại APK trùng hash không ghi đè tệp đang mở. Ruff, mypy, 31 test PostgreSQL 16 và export OpenAPI pass.
 
+- BE1 (3 vai trò) — Thu gọn membership còn DEVELOPER và APPROVER. Migration `0013_three_roles` gộp OPERATOR và ghi audit mã hóa khi xóa AUDITOR. Seed dev theo ROLE_SPEC_3 mục 9. Các guard triển khai kiểm tra APPROVER trong giai đoạn chờ BE2.
+- Kiểm tra BE1 — Ruff và mypy pass. Pytest 33/33 trên PostgreSQL `releasepass_test`, có kiểm thử upgrade/downgrade dữ liệu cũ, lỗi 422 và seed. Đã xuất lại OpenAPI.
+
+- BE2 (3 vai trò) — Tập trung quyền vào `app/security/policy.py`. `/me` trả vai trò và capability theo dự án cùng quyền hệ thống của Admin, giữ `memberships` để tương thích. Prepare v1/v2 và runner commit kiểm lại quyền, approval, khóa phát hành và đối soát hạn mức trong giao dịch có khóa. Runner commit yêu cầu đúng người prepare còn APPROVER và đang hoạt động.
+- Kiểm tra BE2 — Ruff và mypy pass. Pytest trên PostgreSQL `releasepass_test` có 229 test pass, gồm toàn bộ 33 test cũ, ma trận HTTP cho bảy tài khoản seed và các kịch bản nghiệm thu quyền 1–5. Có 7 ca `xfail` do endpoint archive APK thuộc BE3 và một cảnh báo deprecation từ Starlette TestClient. Đã xuất và kiểm tra hợp đồng OpenAPI.
+
 ## Web
 
 - Phase 0 — Hoàn thành nền tảng React 18, TypeScript strict, Vite, Tailwind và shadcn/ui. Cấu hình router, TanStack Query, form, MSW, test và proxy `/api`.
@@ -50,3 +56,84 @@
 - Giao diện — Đổi theme sang sidebar tối, màu nhấn vàng đồng và nền kem theo mockup đã duyệt. Thêm font Be Vietnam Pro tự host qua @fontsource/be-vietnam-pro (OFL) để hiển thị đủ dấu tiếng Việt mà không gọi Google Fonts. Tổng quan có 4 chỉ số, biểu đồ lượt cài hoàn tất 7/30 ngày và donut trạng thái yêu cầu, tất cả tính từ API hiện có. Không thêm ô PIN hay ký trên web, bước ký vẫn là handoff sang app.
 - Kiểm tra giao diện — lint, typecheck và build pass. Vitest 66/66, Playwright mock 40/40 trên Microsoft Edge.
 - Việc còn mở — Nghiệm thu với applet, bridge, runner và Emulator thật, gồm archive trước lần ký 33, mất nguồn và đối soát sau restore.
+
+## 3 role — mốc xuất phát
+
+### Kết quả lệnh
+
+Chạy ngoài sandbox Codex ngày 08/12/2026, PostgreSQL 16 qua `docker compose` (cổng 5432), nhánh `three-roles`.
+
+| Phạm vi | Lệnh | Kết quả |
+| --- | --- | --- |
+| Backend | `uv sync` | Đạt (70 package) |
+| Backend | `uv run alembic upgrade head` | Đạt, revision `0012 (head)` |
+| Backend | `uv run ruff check .` | Đạt |
+| Backend | `uv run mypy app` | Đạt, 59 file |
+| Backend | `uv run pytest` | 31 passed, 1 warning (57,6 s) |
+| Web | `npm run lint` | Đạt |
+| Web | `npm run typecheck` | Đạt |
+| Web | `npm test` | 10 file, 66/66 passed |
+
+Ghi chú môi trường: trong sandbox `workspace-write` của Codex trên Windows, `uv` không đọc được Python 3.12 do uv quản lý tại `%APPDATA%\uv\python` (OS error 5) và không ghi được cache tại `%LOCALAPPDATA%\uv\cache`. Cache đặt tại `.cache/` trong repo (đã gitignore); Python vẫn cần chạy Codex với quyền đọc thư mục đó.
+
+### Tham chiếu vai trò cũ
+
+Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenAPI. Không có kết quả trong `tools/`.
+
+- `backend/app/cli.py:30`
+- `backend/app/cli.py:31`
+- `backend/app/models/accounts.py:17`
+- `backend/app/models/accounts.py:18`
+- `backend/app/routers/deployments.py:83`
+- `backend/app/routers/deployments.py:134`
+- `backend/app/routers/deployments.py:141`
+- `backend/migrations/versions/0002_accounts.py:51`
+- `backend/tests/test_approvals.py:64`
+- `backend/tests/test_cards.py:33`
+- `web/src/auth/permissions.ts:44`
+- `web/src/auth/permissions.ts:46`
+- `web/src/components/WorkspaceLayout.tsx:131`
+- `web/src/features/admin/ProjectsPage.tsx:15`
+- `web/src/features/dashboard/DashboardPage.tsx:84`
+- `web/src/features/handoff/DeploymentActions.tsx:31`
+- `web/src/mocks/admin-handlers.ts:10`
+- `web/src/mocks/handlers.ts:475`
+- `web/src/mocks/handlers.ts:634`
+- `web/src/mocks/seed.ts:26`
+- `web/src/mocks/seed.ts:27`
+- `web/src/types/generated/api.ts:2564`
+
+
+## BE3 — Tài khoản, APK và danh sách
+
+- Backend thêm đổi mật khẩu bằng Argon2 với bộ đếm nhập sai dùng chung với đăng nhập, giữ phiên gọi và thu hồi các phiên khác. Thêm chi tiết người dùng cho Admin và bộ lọc/phân trang trên `GET /users`.
+- Migration `0014` lưu trạng thái archive của APK. Archive/restore có Idempotency-Key, audit và hỗ trợ `expected_version` khi client cần kiểm tra phiên bản. Một yêu cầu chưa kết thúc chặn archive với `ARTIFACT_IN_USE`. APK đã archive chặn tạo/sửa yêu cầu với `ARTIFACT_ARCHIVED`. Tệp APK vẫn tải được theo quyền đọc dự án.
+- `GET /projects/{project_id}/artifacts` mặc định ẩn APK đã archive. `GET /v2/release-requests` hỗ trợ lọc và trả `{items,total}`. Tham số `status` của danh sách yêu cầu có thể lặp. `GET /deployments` lọc theo dự án, người prepare và trạng thái, kèm tên thiết bị, nhãn APK và username người prepare.
+- Ruff và mypy đạt. Đã xuất lại OpenAPI. Nhóm test HTTP tập trung đạt 12 ca, gồm 5 ca mới và 7 ca phân quyền archive.
+- Toàn bộ pytest trên PostgreSQL đạt 241 ca, 1 cảnh báo deprecation của Starlette TestClient (9 phút 24 giây). Lần chạy thành công dùng thư mục tạm trong repo và tắt cache pytest do Windows từ chối truy cập thư mục tạm mặc định.
+
+## BE4 — Registry thẻ, đồng ý sửa hồ sơ, hạn mức và công việc
+
+- Backend thêm bộ lọc và thông tin chủ thẻ cho registry Admin. Migration `0015` lưu phiên sửa hồ sơ và ảnh mã hóa. Chủ thẻ ký bằng phiên đăng nhập của mình. Backend áp dụng thay đổi, ghi counter và đóng phiên trong cùng giao dịch. Mã nhân viên được giữ nguyên.
+- Hai danh sách khoản cấp hạn mức áp dụng quyền Admin hoặc phạm vi chủ thẻ. Work-summary dùng `COUNT` trong PostgreSQL theo quyền đọc dự án và dữ liệu cá nhân của người gọi.
+- Ruff, mypy và xuất OpenAPI đạt. Toàn bộ pytest trên PostgreSQL đạt 245 ca trong 9 phút 39 giây, có 1 cảnh báo deprecation từ Starlette TestClient. Nhóm kiểm thử HTTP tập trung đạt 5 ca.
+- Bản vá lệnh `confirm-profile-change` trong `.cache/be4-card-sim.patch` đã qua Ruff, kiểm tra ký và gửi lại khi mất phản hồi, và xác nhận thành công qua FastAPI/PostgreSQL. Windows từ chối ghi `tools/card_sim/__main__.py`, nên bản vá chưa được áp dụng vào tệp chính.
+
+## BE5 — Nghiệm thu backend ba vai trò
+
+| Kịch bản | Test HTTP | Kết quả |
+| --- | --- | --- |
+| 1. Hai dự án và capability theo membership | `test_01_project_capabilities` | Đạt |
+| 2. Developer upload APK, các action ký, nhận quota, prepare, commit và quản trị trả 403 | `test_02_developer_upload_and_direct_denials` | Đạt |
+| 3. Approver ký, prepare và chạy đến SUCCEEDED; từ chối upload, tạo yêu cầu và quản trị | `test_03_approver_sign_prepare_and_run` | Đạt |
+| 4. Chặn requester tự duyệt/tự cài, Admin thuần và người commit sai phạm vi | `test_04_requester_and_pure_admin_cannot_sign_or_deploy` | Đạt |
+| 5. Nhận quota riêng, đổi PIN giữ dữ liệu, đọc lại theo Card ID và chặn sai chủ | `test_05_quota_claim_and_pin_preserve_card_data` | Đạt với simulator và API; không dùng thẻ thật |
+| 6. Revoke, freeze, quorum, hết hạn, sai APK, replay, phiên hết hạn, revision 409 và UNKNOWN | `test_06_revision_and_revoked_approval_block_deployment`, `test_03_approver_sign_prepare_and_run`, `test_card_state_blocks_challenge`, `test_challenge_is_session_bound_and_signature_checked`, `test_expired_session_and_logout`, `test_request_permissions_revision_and_replay`, hai test commit bên dưới | Đạt |
+| Đồng thời: commit và freeze | `test_two_distinct_approvals_and_freeze_commit_race` | Đạt |
+| Đồng thời: hai commit cùng approval | `test_runner_commit_consumes_approval_once_and_checks_ownership` | Đạt |
+| Đồng thời: hai chữ ký cùng counter; hai khoản chi khi số dư là 1 | `test_concurrent_signs_cannot_double_spend_or_reuse_counter[same-counter]`, `[last-quota]` | Đạt cả hai |
+
+- Windows từ chối ghi vào `tools/card_sim/` và `tools/runner_sim/`. [Bản vá simulator](simulators-3-roles.patch) chuyển nhận quota sang `/me/quota` và thêm `--approver-user` với alias cũ ẩn. `git apply --check` thành công. Trên bản sao đã áp dụng bản vá, `appr1` nhận quota, ký, prepare và run đến `SUCCEEDED`; ca đổi PIN và kiểm tra cả hai cờ CLI cũng đạt.
+- Ruff backend, script E2E và hai simulator kiểm tra đạt. Ruff khi quét toàn bộ `tools/` báo một lỗi E501 ở `tools/apk_fixtures/build_fixtures.py:190`. Mypy đạt trên 61 tệp nguồn. Xuất OpenAPI thành công, nội dung hợp đồng giữ nguyên.
+- Toàn bộ pytest trên PostgreSQL đạt 253 ca trong 10 phút 28 giây, với một cảnh báo deprecation của Starlette TestClient. Chạy lại riêng hai ca ký đồng thời sau khi bổ sung kiểm tra mã lỗi và lý do từ chối, cả hai đạt.
+- Tìm kiếm phân biệt hoa thường không thấy `OPERATOR` hoặc `AUDITOR` trong `backend/app` và `tools/`. Migration lịch sử và các test bảo vệ tương thích vẫn dùng tên role cũ.

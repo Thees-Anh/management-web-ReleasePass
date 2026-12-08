@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from hashlib import file_digest
 from time import time
 from uuid import uuid4
@@ -7,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.errors import ApiError, ErrorCode
+from app.models.accounts import User
 from app.models.approvals import Approval, ApprovalStatus
-from app.models.inventory import Artifact, Device, Runner
+from app.models.cards import Card
+from app.models.inventory import Artifact, Runner
 from app.models.releases import Deployment, DeploymentStatus, ReleaseAction, ReleaseRequest
 from app.schemas.deployments import DeploymentView
 from app.security.tokens import auth_invalid
@@ -38,16 +41,30 @@ def require_available(db: Session, device_id: str, exclude_id: str | None = None
         raise ApiError(409, ErrorCode.DEVICE_BUSY, "Device has an unfinished deployment.")
 
 
-def require_runner_binding(device: Device, runner_id: str) -> None:
-    if device.runner_id != runner_id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Runner is not bound to the device.")
-
-
 def validate_runner(db: Session, runner: Runner) -> None:
     original_hash = runner.token_hash
     db.refresh(runner, with_for_update=True)
     if not runner.active or original_hash != runner.token_hash:
         raise auth_invalid()
+
+
+def lock_approval_actors(db: Session, user: User, approvals: Sequence[Approval]) -> None:
+    user_ids = {user.id, *(approval.approver_id for approval in approvals)}
+    db.scalars(
+        select(User)
+        .where(User.id.in_(user_ids))
+        .order_by(User.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    if approvals:
+        db.scalars(
+            select(Card)
+            .where(Card.id.in_({approval.card_id for approval in approvals}))
+            .order_by(Card.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
 
 
 def require_deployable(db: Session, approval: Approval, release: ReleaseRequest) -> None:

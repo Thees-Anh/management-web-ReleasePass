@@ -1,30 +1,48 @@
 from collections.abc import Callable
 from time import time
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
-from sqlalchemy import select
+from fastapi import APIRouter, Query, Request, Response
+from sqlalchemy import ColumnElement, func, or_, select
 
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Role, User
+from app.models.accounts import User
+from app.models.approvals import Approval
+from app.models.cards import Card, CardKey, CardStatus
+from app.models.inventory import Artifact
 from app.models.release_controls import GroupStatus
-from app.models.releases import Deployment, ReleaseAction, ReleaseRequest
+from app.models.releases import Deployment, DeploymentStatus, ReleaseAction, ReleaseRequest
 from app.models.releases import RequestStatus as Status
 from app.routers.accounts import project_or_404
 from app.routers.inventory import Key, body_hash, check_version, json_response
 from app.schemas.releases import (
+    CardWarningCounts,
+    DeploymentWorkCounts,
     Draft,
     DraftUpdate,
     DraftUpdateV2,
     DraftV2,
+    ProjectWorkSummary,
     Reject,
+    ReleasePage,
     ReleaseView,
     Revision,
     RollbackDraft,
     RollbackDraftV2,
 )
-from app.security.permissions import hidden_resource, require_project_read, require_project_role
+from app.security.policy import (
+    Action,
+    has_capability,
+    hidden_resource,
+    require_approver,
+    require_assigned_approver,
+    require_capability,
+    require_project_read,
+    require_request_owner,
+)
 from app.security.tokens import Authenticated, Database
 from app.services.approvals import invalidate_round
+from app.services.cards import DAY, KEY_WARNING_DAYS, PIN_WARNING_DAYS
 from app.services.deployment_state import current_deployment
 from app.services.release_controls import (
     active_group,
@@ -37,8 +55,7 @@ from app.services.release_controls import (
 )
 from app.services.requests import (
     record_event,
-    require_approver,
-    require_assigned_approver,
+    require_artifact_available,
     require_status,
     rollback_base,
     validate_draft,
@@ -53,13 +70,6 @@ def get_release(db: Database, user: User, request_id: str) -> ReleaseRequest:
         raise hidden_resource(user, "Release request not found.")
     require_project_read(db, user, row.project_id)
     return row
-
-
-def requester(db: Database, user: User, row: ReleaseRequest, *, developer: bool) -> None:
-    if user.id != row.requester_id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Requester access required.")
-    if developer:
-        require_project_role(db, user, row.project_id, Role.DEVELOPER)
 
 
 def new_release(
@@ -103,6 +113,129 @@ def list_releases(db: Database, identity: Authenticated, project_id: str) -> lis
     return [release_view(db, row) for row in rows]
 
 
+@router.get("/v2/release-requests")
+def list_releases_v2(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+    status: Annotated[list[Status] | None, Query()] = None,
+    assigned_to_me: bool = False,
+    mine: bool = False,
+    q: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ReleasePage:
+    user = identity.user
+    require_project_read(db, user, project_id)
+    project_or_404(db, project_id)
+    statement = select(ReleaseRequest).where(ReleaseRequest.project_id == project_id)
+    if status:
+        statement = statement.where(ReleaseRequest.status.in_(status))
+    if assigned_to_me:
+        statement = statement.where(assigned_to(user.id))
+    if mine:
+        statement = statement.where(ReleaseRequest.requester_id == user.id)
+    if q:
+        statement = statement.join(Artifact, Artifact.id == ReleaseRequest.artifact_id).where(
+            or_(
+                Artifact.package_name.icontains(q, autoescape=True),
+                Artifact.version_name.icontains(q, autoescape=True),
+                Artifact.version_code.icontains(q, autoescape=True),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(statement.subquery()))
+    rows = db.scalars(
+        statement.order_by(ReleaseRequest.created_at.desc(), ReleaseRequest.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return ReleasePage(items=[release_view(db, row) for row in rows], total=total or 0)
+
+
+def assigned_to(user_id: str) -> ColumnElement[bool]:
+    return or_(
+        ReleaseRequest.approver_ids.contains([user_id]),
+        ReleaseRequest.approver_ids.is_(None) & (ReleaseRequest.approver_id == user_id),
+    )
+
+
+@router.get("/projects/{project_id}/work-summary")
+def project_work_summary(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+) -> ProjectWorkSummary:
+    user = identity.user
+    require_project_read(db, user, project_id)
+    project_or_404(db, project_id)
+    project_scope = ReleaseRequest.project_id == project_id
+    pending = 0
+    if has_capability(db, user, project_id, Action.REQUEST_REVIEW):
+        already_signed = (
+            select(Approval.id)
+            .where(
+                Approval.request_id == ReleaseRequest.id,
+                Approval.revision == ReleaseRequest.revision,
+                Approval.approver_id == user.id,
+            )
+            .exists()
+        )
+        pending = (
+            db.scalar(
+                select(func.count())
+                .select_from(ReleaseRequest)
+                .where(
+                    project_scope,
+                    assigned_to(user.id),
+                    ReleaseRequest.requester_id != user.id,
+                    ReleaseRequest.status.in_((Status.PENDING_APPROVAL, Status.PARTIALLY_APPROVED)),
+                    ReleaseRequest.approval_round_invalidated.is_(False),
+                    ~already_signed,
+                )
+            )
+            or 0
+        )
+    own_status_counts = {
+        status: count
+        for status, count in db.execute(
+            select(ReleaseRequest.status, func.count())
+            .where(project_scope, ReleaseRequest.requester_id == user.id)
+            .group_by(ReleaseRequest.status)
+        )
+    }
+    jobs = {
+        status: count
+        for status, count in db.execute(
+            select(Deployment.status, func.count())
+            .join(ReleaseRequest, ReleaseRequest.id == Deployment.request_id)
+            .where(
+                project_scope,
+                Deployment.status.in_((DeploymentStatus.STARTED, DeploymentStatus.UNKNOWN)),
+            )
+            .group_by(Deployment.status)
+        )
+    }
+    now = int(time())
+    key_warnings, pin_warnings = db.execute(
+        select(
+            func.count().filter(CardKey.expires_at <= now + KEY_WARNING_DAYS * DAY),
+            func.count().filter(Card.pin_expires_at <= now + PIN_WARNING_DAYS * DAY),
+        )
+        .select_from(Card)
+        .join(CardKey, (CardKey.card_id == Card.id) & (CardKey.key_version == Card.key_version))
+        .where(Card.owner_id == user.id, Card.status == CardStatus.ACTIVE)
+    ).one()
+    return ProjectWorkSummary(
+        assigned_to_me_pending=pending,
+        my_requests_by_status={status: own_status_counts.get(status, 0) for status in Status},
+        deployments=DeploymentWorkCounts(
+            started=jobs.get(DeploymentStatus.STARTED, 0),
+            unknown=jobs.get(DeploymentStatus.UNKNOWN, 0),
+        ),
+        card_warnings=CardWarningCounts(key=key_warnings, pin=pin_warnings),
+    )
+
+
 @router.get("/release-requests/{request_id}")
 def release_details(db: Database, identity: Authenticated, request_id: str) -> ReleaseView:
     return release_view(db, get_release(db, identity.user, request_id))
@@ -137,11 +270,11 @@ def create_release_draft(
     request: Request,
     body: Draft | DraftV2,
 ) -> Response:
-    require_project_role(db, user, body.project_id, Role.DEVELOPER)
+    require_capability(db, user, body.project_id, Action.REQUEST_MANAGE_OWN)
 
     def operation() -> Response:
         project_or_404(db, body.project_id, lock=True)
-        require_project_role(db, user, body.project_id, Role.DEVELOPER)
+        require_capability(db, user, body.project_id, Action.REQUEST_MANAGE_OWN)
         validate_draft(db, body, user.id)
         return new_release(db, request, user, body, ReleaseAction.RELEASE)
 
@@ -181,12 +314,13 @@ def create_rollback_draft(
     if target is None:
         raise hidden_resource(user, "Deployment not found.")
     original = get_release(db, user, target.request_id)
-    require_project_role(db, user, original.project_id, Role.DEVELOPER)
+    require_capability(db, user, original.project_id, Action.REQUEST_MANAGE_OWN)
 
     def operation() -> Response:
         project_or_404(db, original.project_id, lock=True)
-        require_project_role(db, user, original.project_id, Role.DEVELOPER)
+        require_capability(db, user, original.project_id, Action.REQUEST_MANAGE_OWN)
         db.refresh(target)
+        db.refresh(original)
         base = rollback_base(db, target, original.project_id, original.device_id)
         fields = {
             "project_id": original.project_id,
@@ -225,13 +359,14 @@ def mutate(
         if action == "reject":
             require_assigned_approver(db, row, user)
         else:
-            requester(db, user, row, developer=action != "withdraw")
+            require_request_owner(db, user, row)
 
     check_permission(release)
 
     def operation() -> Response:
         project_or_404(db, release.project_id, lock=True)
         db.refresh(release, with_for_update=True)
+        db.refresh(user, with_for_update=True)
         check_permission(release)
         if action in {"submit", "resubmit"}:
             require_unfrozen(db, release.project_id)
@@ -334,6 +469,7 @@ def update_release_draft(
 
 
 def validate_submission(db: Database, row: ReleaseRequest) -> None:
+    require_artifact_available(db.get_one(Artifact, row.artifact_id))
     approvers = row.approver_ids or ([row.approver_id] if row.approver_id is not None else [])
     validate_quorum_size(db, row.project_id, row.environment_id, approvers)
     for approver_id in approvers:

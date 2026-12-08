@@ -32,6 +32,7 @@ from app.routers.cards import router as cards_router
 from app.routers.deployments import router as deployments_router
 from app.routers.inventory import router as inventory_router
 from app.routers.profile import router as profile_router
+from app.routers.profile_changes import router as profile_changes_router
 from app.routers.quota import router as quota_router
 from app.routers.release_controls import router as release_controls_router
 from app.routers.releases import router as releases_router
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(verification_router)
     app.include_router(quota_router)
     app.include_router(profile_router)
+    app.include_router(profile_changes_router)
     default_openapi = app.openapi
 
     def openapi() -> dict[str, Any]:

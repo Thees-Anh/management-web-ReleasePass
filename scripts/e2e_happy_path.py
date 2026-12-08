@@ -16,10 +16,10 @@ BACKEND = ROOT / "backend"
 path.insert(0, str(ROOT))
 path.insert(0, str(BACKEND))
 
+from app.config import Settings  # noqa: E402
+
 from tools.card_sim.__main__ import card_file, claim_grant, enroll, sign_challenge  # noqa: E402
 from tools.runner_sim.__main__ import run_job  # noqa: E402
-
-from app.config import Settings  # noqa: E402
 
 
 def call(client: httpx.Client, method: str, route: str, **kwargs):
@@ -156,7 +156,7 @@ def main() -> None:
             },
         )
         approval = sign_challenge(client, challenge, confirm=False)
-        operator_token = login("op1")
+        approver_token = login("appr1")
         job = call(
             client,
             "POST",
@@ -166,7 +166,7 @@ def main() -> None:
                 "runner_id": runner["id"],
             },
         )
-        result = run_job(client, job["id"], runner_token, operator_token)
+        result = run_job(client, job["id"], runner_token, approver_token)
         history = call(client, "GET", f"{project_path}/history")
         recorded = next(row for row in history["deployments"] if row["id"] == result["id"])
         assert recorded["status"] == "SUCCEEDED"

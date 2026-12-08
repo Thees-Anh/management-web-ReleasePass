@@ -95,6 +95,70 @@
         }
       }
     },
+    "/auth/change-password": {
+      "post": {
+        "summary": "Update Password",
+        "operationId": "update_password_auth_change_password_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/logout": {
       "post": {
         "summary": "Log Out",
@@ -178,16 +242,84 @@
       "get": {
         "summary": "List Users",
         "operationId": "list_users_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/UserView"
                   },
-                  "type": "array",
                   "title": "Response List Users Users Get"
                 }
               }
@@ -213,25 +345,25 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "summary": "Create User",
         "operationId": "create_user_users_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Credentials"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -264,12 +396,61 @@
               }
             }
           }
-        },
+        }
+      }
+    },
+    "/users/{user_id}": {
+      "get": {
+        "summary": "User Detail",
+        "operationId": "user_detail_users__user_id__get",
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/users/{user_id}/state": {
@@ -1483,6 +1664,257 @@
         }
       }
     },
+    "/projects/{project_id}/artifacts": {
+      "get": {
+        "summary": "List Project Artifacts",
+        "operationId": "list_project_artifacts_projects__project_id__artifacts_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactArchiveView"
+                  },
+                  "title": "Response List Project Artifacts Projects  Project Id  Artifacts Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{artifact_id}/archive": {
+      "post": {
+        "summary": "Archive Artifact",
+        "operationId": "archive_artifact_artifacts__artifact_id__archive_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactArchiveInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactArchiveView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{artifact_id}/restore": {
+      "post": {
+        "summary": "Restore Artifact",
+        "operationId": "restore_artifact_artifacts__artifact_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactArchiveInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactArchiveView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{artifact_id}": {
       "get": {
         "summary": "Get Artifact",
@@ -1719,6 +2151,261 @@
         }
       }
     },
+    "/v2/release-requests": {
+      "get": {
+        "summary": "List Releases V2",
+        "operationId": "list_releases_v2_v2_release_requests_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "assigned_to_me",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Assigned To Me"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mine"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Release V2",
+        "operationId": "create_release_v2_v2_release_requests_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftV2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/work-summary": {
+      "get": {
+        "summary": "Project Work Summary",
+        "operationId": "project_work_summary_projects__project_id__work_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectWorkSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/release-requests/{request_id}": {
       "get": {
         "summary": "Release Details",
@@ -1813,77 +2500,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DraftUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Request validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v2/release-requests": {
-      "post": {
-        "summary": "Create Release V2",
-        "operationId": "create_release_v2_v2_release_requests_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DraftV2"
               }
             }
           }
@@ -2468,16 +3084,56 @@
       "get": {
         "summary": "List Cards",
         "operationId": "list_cards_cards_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "owner_query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Query"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CardStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CardView"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardRegistryItem"
+                  },
                   "title": "Response List Cards Cards Get"
                 }
               }
@@ -2503,12 +3159,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/cards/key-notices": {
@@ -4225,6 +4876,113 @@
         }
       }
     },
+    "/deployments": {
+      "get": {
+        "summary": "List Deployments",
+        "operationId": "list_deployments_deployments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "prepared_by_me",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Prepared By Me"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DeploymentStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeploymentListItem"
+                  },
+                  "title": "Response List Deployments Deployments Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/deployments/{deployment_id}": {
       "get": {
         "summary": "Deployment Detail",
@@ -5475,6 +6233,171 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuotaView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quota-grants": {
+      "get": {
+        "summary": "Admin Grants",
+        "operationId": "admin_grants_quota_grants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GrantStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantListPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/quota-grants": {
+      "get": {
+        "summary": "Me Grants",
+        "operationId": "me_grants_me_quota_grants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GrantStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrantListItem"
+                  },
+                  "title": "Response Me Grants Me Quota Grants Get"
                 }
               }
             }
@@ -6786,10 +7709,247 @@
           }
         }
       }
+    },
+    "/cards/{card_id}/profile-changes": {
+      "post": {
+        "summary": "Create Profile Change",
+        "operationId": "create_profile_change_cards__card_id__profile_changes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChangeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile-changes/{change_id}": {
+      "get": {
+        "summary": "Read Profile Change",
+        "operationId": "read_profile_change_profile_changes__change_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile-changes/{change_id}/complete": {
+      "post": {
+        "summary": "Complete Profile Change",
+        "operationId": "complete_profile_change_profile_changes__change_id__complete_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignedCounter"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Action": {
+        "type": "string",
+        "enum": [
+          "project.read",
+          "artifact.upload",
+          "artifact.archive_own",
+          "request.manage_own",
+          "request.review",
+          "deployment.prepare",
+          "deployment.run_own",
+          "history.export",
+          "admin.users",
+          "admin.projects",
+          "admin.environments",
+          "admin.cards",
+          "admin.quota",
+          "admin.release_control",
+          "admin.audit",
+          "admin.emergency_revoke",
+          "admin.mark_unknown"
+        ],
+        "title": "Action"
+      },
       "ApprovalGroupView": {
         "properties": {
           "id": {
@@ -7037,6 +8197,190 @@
           "receipts"
         ],
         "title": "ArchiveInput"
+      },
+      "ArtifactArchiveInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ArtifactArchiveInput"
+      },
+      "ArtifactArchiveView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "package_name": {
+            "type": "string",
+            "title": "Package Name"
+          },
+          "version_name": {
+            "type": "string",
+            "title": "Version Name"
+          },
+          "version_code": {
+            "type": "string",
+            "title": "Version Code"
+          },
+          "certificate_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Certificate Sha256"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "min_sdk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Sdk"
+          },
+          "target_sdk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Sdk"
+          },
+          "uploaded_by": {
+            "type": "string",
+            "title": "Uploaded By"
+          },
+          "created_at": {
+            "type": "integer",
+            "title": "Created At"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "archived_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived By"
+          },
+          "archive_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Reason"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "sha256",
+          "size",
+          "package_name",
+          "version_name",
+          "version_code",
+          "certificate_sha256",
+          "permissions",
+          "min_sdk",
+          "target_sdk",
+          "uploaded_by",
+          "created_at",
+          "archived_at",
+          "archived_by",
+          "archive_reason",
+          "version"
+        ],
+        "title": "ArtifactArchiveView"
+      },
+      "ArtifactLabel": {
+        "properties": {
+          "package_name": {
+            "type": "string",
+            "title": "Package Name"
+          },
+          "version_name": {
+            "type": "string",
+            "title": "Version Name"
+          },
+          "version_code": {
+            "type": "string",
+            "title": "Version Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package_name",
+          "version_name",
+          "version_code"
+        ],
+        "title": "ArtifactLabel"
       },
       "ArtifactView": {
         "properties": {
@@ -7353,6 +8697,140 @@
         ],
         "title": "CardKeyView"
       },
+      "CardRegistryItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "title": "Owner Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CardStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked Reason"
+          },
+          "revocation_synced_to_card_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revocation Synced To Card At"
+          },
+          "key_version": {
+            "type": "integer",
+            "title": "Key Version"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Fingerprint"
+          },
+          "key_validity_days": {
+            "type": "integer",
+            "title": "Key Validity Days"
+          },
+          "pin_validity_days": {
+            "type": "integer",
+            "title": "Pin Validity Days"
+          },
+          "key_status": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "EXPIRING",
+              "EXPIRED"
+            ],
+            "title": "Key Status"
+          },
+          "pin_status": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "EXPIRING",
+              "EXPIRED"
+            ],
+            "title": "Pin Status"
+          },
+          "key_expires_at": {
+            "type": "integer",
+            "title": "Key Expires At"
+          },
+          "pin_expires_at": {
+            "type": "integer",
+            "title": "Pin Expires At"
+          },
+          "pin_changed_at": {
+            "type": "integer",
+            "title": "Pin Changed At"
+          },
+          "last_sign_counter": {
+            "type": "string",
+            "title": "Last Sign Counter"
+          },
+          "owner_username": {
+            "type": "string",
+            "title": "Owner Username"
+          },
+          "owner_display_name": {
+            "type": "string",
+            "title": "Owner Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "owner_id",
+          "status",
+          "version",
+          "revoked_at",
+          "revoked_reason",
+          "revocation_synced_to_card_at",
+          "key_version",
+          "fingerprint",
+          "key_validity_days",
+          "pin_validity_days",
+          "key_status",
+          "pin_status",
+          "key_expires_at",
+          "pin_expires_at",
+          "pin_changed_at",
+          "last_sign_counter",
+          "owner_username",
+          "owner_display_name"
+        ],
+        "title": "CardRegistryItem"
+      },
       "CardStatus": {
         "type": "string",
         "enum": [
@@ -7484,6 +8962,24 @@
           "last_sign_counter"
         ],
         "title": "CardView"
+      },
+      "CardWarningCounts": {
+        "properties": {
+          "key": {
+            "type": "integer",
+            "title": "Key"
+          },
+          "pin": {
+            "type": "integer",
+            "title": "Pin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "pin"
+        ],
+        "title": "CardWarningCounts"
       },
       "ChallengeInput": {
         "properties": {
@@ -7793,6 +9289,145 @@
         ],
         "title": "Decision"
       },
+      "DeploymentListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "approval_group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Group Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id"
+          },
+          "prepared_by": {
+            "type": "string",
+            "title": "Prepared By"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "installed_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Sha256"
+          },
+          "observed_version_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Version Code"
+          },
+          "prepared_at": {
+            "type": "integer",
+            "title": "Prepared At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "artifact": {
+            "$ref": "#/components/schemas/ArtifactLabel"
+          },
+          "prepared_by_username": {
+            "type": "string",
+            "title": "Prepared By Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "request_id",
+          "approval_id",
+          "device_id",
+          "runner_id",
+          "prepared_by",
+          "status",
+          "installed_sha256",
+          "observed_version_code",
+          "prepared_at",
+          "started_at",
+          "finished_at",
+          "reason",
+          "device_name",
+          "artifact",
+          "prepared_by_username"
+        ],
+        "title": "DeploymentListItem"
+      },
       "DeploymentStatus": {
         "type": "string",
         "enum": [
@@ -7929,6 +9564,24 @@
           "reason"
         ],
         "title": "DeploymentView"
+      },
+      "DeploymentWorkCounts": {
+        "properties": {
+          "started": {
+            "type": "integer",
+            "title": "Started"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started",
+          "unknown"
+        ],
+        "title": "DeploymentWorkCounts"
       },
       "Descriptor": {
         "properties": {
@@ -8516,6 +10169,12 @@
           "FORBIDDEN",
           "APPROVER_MISMATCH",
           "SELF_APPROVAL_FORBIDDEN",
+          "SELF_DEPLOY_FORBIDDEN",
+          "PREPARER_MISMATCH",
+          "ARTIFACT_ARCHIVED",
+          "ARTIFACT_IN_USE",
+          "PASSWORD_INVALID",
+          "PROFILE_CHANGE_INVALID",
           "VERSION_CONFLICT",
           "APPROVAL_CONSUMED",
           "APPROVAL_REVOKED",
@@ -8663,6 +10322,134 @@
           "claim_expires_at"
         ],
         "title": "GrantInput"
+      },
+      "GrantListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "title": "Owner Id"
+          },
+          "granted_by": {
+            "type": "string",
+            "title": "Granted By"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "claim_expires_at": {
+            "type": "integer",
+            "title": "Claim Expires At"
+          },
+          "created_at": {
+            "type": "integer",
+            "title": "Created At"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GrantStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "owner_username": {
+            "type": "string",
+            "title": "Owner Username"
+          },
+          "owner_display_name": {
+            "type": "string",
+            "title": "Owner Display Name"
+          },
+          "granted_by_username": {
+            "type": "string",
+            "title": "Granted By Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "card_id",
+          "owner_id",
+          "granted_by",
+          "amount",
+          "reason",
+          "claim_expires_at",
+          "created_at",
+          "accepted_at",
+          "status",
+          "version",
+          "operation_id",
+          "owner_username",
+          "owner_display_name",
+          "granted_by_username"
+        ],
+        "title": "GrantListItem"
+      },
+      "GrantListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrantListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "GrantListPage"
       },
       "GrantReceipt": {
         "properties": {
@@ -9025,6 +10812,20 @@
             },
             "type": "array",
             "title": "Memberships"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectAccessView"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "system_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "System Capabilities"
           }
         },
         "type": "object",
@@ -9033,7 +10834,9 @@
           "username",
           "active",
           "is_admin",
-          "memberships"
+          "memberships",
+          "projects",
+          "system_capabilities"
         ],
         "title": "MeView"
       },
@@ -9214,6 +11017,33 @@
         ],
         "title": "Page[TransactionView]"
       },
+      "PasswordChange": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "format": "password",
+            "title": "Current Password",
+            "writeOnly": true
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 10,
+            "format": "password",
+            "title": "New Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange"
+      },
       "PinPolicy": {
         "properties": {
           "pin_validity_days": {
@@ -9326,6 +11156,227 @@
         ],
         "title": "PrepareInput"
       },
+      "ProfileChangeDescriptor": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "const": "releasepass.profile_change.v1",
+            "title": "Domain",
+            "default": "releasepass.profile_change.v1"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "key_version": {
+            "type": "integer",
+            "title": "Key Version"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Content Hash"
+          },
+          "nonce": {
+            "type": "string",
+            "title": "Nonce"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "owner_user_id": {
+            "type": "string",
+            "title": "Owner User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "key_version",
+          "content_hash",
+          "nonce",
+          "expires_at",
+          "owner_user_id"
+        ],
+        "title": "ProfileChangeDescriptor"
+      },
+      "ProfileChangeInput": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePhotoInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileChangeInput"
+      },
+      "ProfileChangeStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "COMPLETED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "title": "ProfileChangeStatus"
+      },
+      "ProfileChangeView": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePhotoDigest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Content Hash"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProfileChangeStatus"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "descriptor": {
+            "$ref": "#/components/schemas/ProfileChangeDescriptor"
+          },
+          "descriptor_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Descriptor Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields",
+          "photo",
+          "id",
+          "card_id",
+          "created_by",
+          "content_hash",
+          "status",
+          "expires_at",
+          "completed_at",
+          "descriptor",
+          "descriptor_hash"
+        ],
+        "title": "ProfileChangeView"
+      },
+      "ProfileFields": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "department",
+          "job_title"
+        ],
+        "title": "ProfileFields"
+      },
       "ProfileInput": {
         "properties": {
           "expected_version": {
@@ -9388,6 +11439,54 @@
           "job_title"
         ],
         "title": "ProfileInput"
+      },
+      "ProfilePhotoDigest": {
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content_type",
+          "sha256"
+        ],
+        "title": "ProfilePhotoDigest"
+      },
+      "ProfilePhotoInput": {
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type"
+          },
+          "data_base64": {
+            "type": "string",
+            "minLength": 1,
+            "contentEncoding": "base64",
+            "title": "Data Base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content_type",
+          "data_base64"
+        ],
+        "title": "ProfilePhotoInput"
       },
       "ProfileView": {
         "properties": {
@@ -9508,6 +11607,40 @@
         ],
         "title": "ProfileView"
       },
+      "ProjectAccessView": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "roles",
+          "capabilities"
+        ],
+        "title": "ProjectAccessView"
+      },
       "ProjectInput": {
         "properties": {
           "name": {
@@ -9544,6 +11677,38 @@
           "id"
         ],
         "title": "ProjectView"
+      },
+      "ProjectWorkSummary": {
+        "properties": {
+          "assigned_to_me_pending": {
+            "type": "integer",
+            "title": "Assigned To Me Pending"
+          },
+          "my_requests_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RequestStatus"
+            },
+            "type": "object",
+            "title": "My Requests By Status"
+          },
+          "deployments": {
+            "$ref": "#/components/schemas/DeploymentWorkCounts"
+          },
+          "card_warnings": {
+            "$ref": "#/components/schemas/CardWarningCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assigned_to_me_pending",
+          "my_requests_by_status",
+          "deployments",
+          "card_warnings"
+        ],
+        "title": "ProjectWorkSummary"
       },
       "QuotaView": {
         "properties": {
@@ -9824,6 +11989,27 @@
           "changed_at"
         ],
         "title": "ReleaseControlView"
+      },
+      "ReleasePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ReleasePage"
       },
       "ReleaseView": {
         "properties": {
@@ -10171,9 +12357,7 @@
         "type": "string",
         "enum": [
           "DEVELOPER",
-          "APPROVER",
-          "OPERATOR",
-          "AUDITOR"
+          "APPROVER"
         ],
         "title": "Role"
       },
@@ -10713,6 +12897,47 @@
           "balance_after"
         ],
         "title": "TransactionView"
+      },
+      "UserDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/MembershipView"
+            },
+            "type": "array",
+            "title": "Memberships"
+          },
+          "has_active_card": {
+            "type": "boolean",
+            "title": "Has Active Card"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "active",
+          "is_admin",
+          "memberships",
+          "has_active_card"
+        ],
+        "title": "UserDetail"
       },
       "UserState": {
         "properties": {

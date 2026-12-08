@@ -79,3 +79,30 @@ class RollbackDraftV2(Input):
     target_deployment_id: str
     approver_ids: list[str] = Field(min_length=1, max_length=2)
     reason: Reason
+
+
+class ArtifactArchiveInput(Input):
+    reason: Reason
+    expected_version: int | None = Field(default=None, ge=1)
+
+
+class ReleasePage(View):
+    items: list[ReleaseView]
+    total: int
+
+
+class DeploymentWorkCounts(View):
+    started: int
+    unknown: int
+
+
+class CardWarningCounts(View):
+    key: int
+    pin: int
+
+
+class ProjectWorkSummary(View):
+    assigned_to_me_pending: int
+    my_requests_by_status: dict[RequestStatus, int]
+    deployments: DeploymentWorkCounts
+    card_warnings: CardWarningCounts

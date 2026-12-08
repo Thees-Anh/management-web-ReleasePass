@@ -4,48 +4,15 @@ from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Membership, Role, User
+from app.models.accounts import User
 from app.models.inventory import Artifact, Device, Environment
 from app.models.releases import Deployment, DeploymentStatus, ReleaseRequest, RequestEvent
 from app.models.releases import RequestStatus as Status
 from app.schemas.releases import Draft, DraftV2
+from app.security.policy import require_approver
 from app.services.accounts import audit
 from app.services.deployment_state import current_deployment
 from app.services.release_controls import validate_quorum_size
-
-
-def require_approver(
-    db: Session,
-    requester_id: str,
-    approver_id: str | None,
-    project_id: str,
-) -> None:
-    if requester_id == approver_id:
-        raise ApiError(403, ErrorCode.SELF_APPROVAL_FORBIDDEN, "Requester cannot approve.")
-    approver = db.get(User, approver_id) if approver_id is not None else None
-    if (
-        approver is None
-        or not approver.active
-        or db.get(
-            Membership,
-            (project_id, approver.id, Role.APPROVER),
-        )
-        is None
-    ):
-        raise ApiError(
-            403, ErrorCode.APPROVER_MISMATCH, "Approver must be an active project approver."
-        )
-
-
-def require_assigned_approver(db: Session, release: ReleaseRequest, user: User) -> None:
-    if user.id == release.requester_id:
-        raise ApiError(403, ErrorCode.SELF_APPROVAL_FORBIDDEN, "Requester cannot approve.")
-    assigned = (
-        user.id in release.approver_ids if release.approver_ids else user.id == release.approver_id
-    )
-    if not assigned:
-        raise ApiError(403, ErrorCode.APPROVER_MISMATCH, "User is not assigned to this request.")
-    require_approver(db, release.requester_id, user.id, release.project_id)
 
 
 def validate_draft(db: Session, draft: Draft | DraftV2, requester_id: str) -> None:
@@ -67,6 +34,12 @@ def validate_draft(db: Session, draft: Draft | DraftV2, requester_id: str) -> No
         raise ApiError(
             422, ErrorCode.VALIDATION_ERROR, "APK and destination must belong to project."
         )
+    require_artifact_available(artifact)
+
+
+def require_artifact_available(artifact: Artifact) -> None:
+    if artifact.archived_at is not None:
+        raise ApiError(409, ErrorCode.ARTIFACT_ARCHIVED, "Artifact is archived.")
 
 
 def rollback_base(

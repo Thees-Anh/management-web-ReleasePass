@@ -2,6 +2,8 @@
 
 Quy tắc cho mọi thay đổi trong `backend/` và `tools/`. Nghiệp vụ gốc: `../WEB_ARCHITECTURE.md` (mục 2, 4, 5, 6, 7, 8, 10–15). Khi mâu thuẫn, tài liệu gốc thắng. Mọi điểm tài liệu không quy định mà bạn phải tự chọn → ghi vào `../docs/CONTRACT_DECISIONS.md` (mục, lựa chọn, lý do).
 
+**Đợt 3 vai trò:** `../docs/ROLE_SPEC_3.md` thắng mọi nội dung về quyền trong file này. Cụ thể: role chỉ còn `DEVELOPER`, `APPROVER`; mọi chỗ ghi "Operator" (prepare, commit runner) hiểu là Approver theo ROLE_SPEC_3 mục 3.4–3.5; seed dev theo ROLE_SPEC_3 mục 9 (thay mục 10 bên dưới); quyền tập trung ở `app/security/policy.py` (thay mục 6 sau prompt BE2).
+
 ## 1. Phạm vi
 
 - Xây backend REST mà web và app/bridge/runner dùng chung. Đây là **nguồn sự thật** về quyền và trạng thái: mọi kiểm tra trong ma trận mục 2 phải thực hiện ở backend, kể cả khi gọi HTTP trực tiếp.

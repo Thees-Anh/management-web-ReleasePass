@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from hashlib import sha256
 from hmac import digest as hmac_digest
 from time import time
@@ -95,11 +96,13 @@ def reconciliation_required(db: Session) -> bool:
     )
 
 
-def require_reconciled(db: Session) -> None:
+def require_reconciled(db: Session, *, card_ids: Collection[str] = ()) -> None:
     if reconciliation_required(db):
         raise ApiError(
             409, ErrorCode.QUOTA_RECONCILIATION_REQUIRED, "Restore reconciliation required."
         )
+    if any(pending_count(db, card_id) for card_id in card_ids):
+        raise ApiError(409, ErrorCode.QUOTA_RECONCILIATION_REQUIRED, "Quota must be reconciled.")
 
 
 def require_operational(db: Session, card: Card, *, except_grant: str | None = None) -> None:

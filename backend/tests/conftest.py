@@ -11,7 +11,7 @@ from app.config import BACKEND_DIR, Settings
 
 
 @pytest.fixture
-def database() -> Iterator[tuple[Settings, Engine]]:
+def database(request: pytest.FixtureRequest) -> Iterator[tuple[Settings, Engine]]:
     configured = Settings()
     url = make_url(configured.test_database_url)
     if url.database != "releasepass_test" or url.drivername != "postgresql+psycopg":
@@ -26,7 +26,7 @@ def database() -> Iterator[tuple[Settings, Engine]]:
         config = Config(str(BACKEND_DIR / "alembic.ini"))
         with test_engine.connect() as conn:
             config.attributes["connection"] = conn
-            command.upgrade(config, "head")
+            command.upgrade(config, getattr(request, "param", "head"))
         yield (
             Settings(
                 database_url=test_url.render_as_string(hide_password=False),

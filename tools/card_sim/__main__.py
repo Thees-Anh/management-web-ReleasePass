@@ -161,10 +161,10 @@ def balance_proof(
 
 
 def claim_grant(client: httpx.Client, grant_id: str, *, confirm: bool = True) -> dict:
-    card = next((row for row in call(client, "GET", "/cards") if row["status"] == "ACTIVE"), None)
-    if card is None:
+    card_id = call(client, "GET", "/me/quota")["card_id"]
+    card = call(client, "GET", f"/cards/{card_id}")
+    if card["status"] != "ACTIVE":
         raise SystemExit("No active card.")
-    card_id = card["id"]
     path = card_file(card_id)
     local = json.loads(path.read_text(encoding="utf-8"))
     pending = local.setdefault("pending_grants", {})
@@ -315,6 +315,60 @@ def reconcile_spend(client: httpx.Client, card_id: str, challenge_id: str) -> di
     return result
 
 
+def confirm_profile_change(client: httpx.Client, change_id: str, *, confirm: bool = True) -> dict:
+    change_id = str(UUID(change_id))
+    endpoint = f"/profile-changes/{change_id}"
+    change = call(client, "GET", endpoint)
+    descriptor = change["descriptor"]
+    card_id = change["card_id"]
+    owner = call(client, "GET", "/me")
+    if (
+        descriptor["domain"] != "releasepass.profile_change.v1"
+        or descriptor["card_id"] != card_id
+        or descriptor["owner_user_id"] != owner["id"]
+    ):
+        raise SystemExit("Use the cardholder's session to confirm this profile change.")
+    path = card_file(card_id)
+    local = json.loads(path.read_text(encoding="utf-8"))
+    pending = local.setdefault("pending_profile_changes", {})
+    if change_id not in pending:
+        if change["status"] != "PENDING" or descriptor["expires_at"] <= int(time()):
+            raise SystemExit("Profile change is no longer open.")
+        content = {"fields": change["fields"], "photo": change["photo"]}
+        digest = sha256(canonical(descriptor)).digest()
+        if (
+            sha256(canonical(content)).hexdigest() != descriptor["content_hash"]
+            or digest.hex() != change["descriptor_hash"]
+        ):
+            raise SystemExit("Profile change hash mismatch.")
+        if confirm:
+            print(json.dumps(content, indent=2, ensure_ascii=False))
+            if input("Sign this profile change? [y/N] ").strip().lower() != "y":
+                raise SystemExit("Signing cancelled.")
+        card = call(client, "GET", f"/cards/{card_id}")
+        if card["key_version"] != descriptor["key_version"]:
+            raise SystemExit("Profile change uses a different card key version.")
+        counter = max(int(local["sign_counter"]), int(card["last_sign_counter"])) + 1
+        body = {
+            "key_version": descriptor["key_version"],
+            "sign_counter": str(counter),
+            "signature_hex": sign(card_private_key(local), digest + counter.to_bytes(8, "big")),
+        }
+        pending[change_id] = {"body": body, "key": str(uuid4())}
+        local["sign_counter"] = str(counter)
+        save_card(path, local)
+    result = call(
+        client,
+        "POST",
+        f"{endpoint}/complete",
+        pending[change_id]["body"],
+        idem_key=pending[change_id]["key"],
+    )
+    del pending[change_id]
+    save_card(path, local)
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
@@ -326,6 +380,7 @@ def main() -> None:
     for name in ("show", "archive", "change-pin"):
         commands.add_parser(name).add_argument("card_id")
     commands.add_parser("claim-grant").add_argument("grant_id")
+    commands.add_parser("confirm-profile-change").add_argument("profile_change_id")
     reconcile = commands.add_parser("reconcile-spend")
     reconcile.add_argument("card_id")
     reconcile.add_argument("challenge_id")
@@ -357,6 +412,8 @@ def main() -> None:
             result = enroll(client, args)
         elif args.command == "claim-grant":
             result = claim_grant(client, args.grant_id)
+        elif args.command == "confirm-profile-change":
+            result = confirm_profile_change(client, args.profile_change_id)
         elif args.command == "reconcile-spend":
             result = reconcile_spend(client, args.card_id, args.challenge_id)
         elif args.command == "sign-challenge":
