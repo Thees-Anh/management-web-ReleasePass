@@ -49,10 +49,10 @@ def approval_setup(database: tuple[Settings, Engine], tmp_path: Path):
         approver = User(username="approver", password_hash=hashed)
         developer = User(username="developer", password_hash=hashed)
         project = Project(name="test")
-        operators = [User(username=name, password_hash=hashed) for name in ("operator", "other")]
+        deployers = [User(username=name, password_hash=hashed) for name in ("deployer", "other")]
         runner = Runner(name="runner", token_hash=token_hash("test-runner"), created_at=int(time()))
         wrong = Runner(name="wrong", token_hash=token_hash("wrong-runner"), created_at=int(time()))
-        db.add_all([admin, approver, developer, project, runner, wrong, *operators])
+        db.add_all([admin, approver, developer, project, runner, wrong, *deployers])
         db.flush()
         db.add_all(
             [
@@ -60,8 +60,8 @@ def approval_setup(database: tuple[Settings, Engine], tmp_path: Path):
                 Membership(project_id=project.id, user_id=developer.id, role=Role.DEVELOPER),
             ]
         )
-        for operator in operators:
-            db.add(Membership(project_id=project.id, user_id=operator.id, role=Role.APPROVER))
+        for deployer in deployers:
+            db.add(Membership(project_id=project.id, user_id=deployer.id, role=Role.APPROVER))
         now = int(time())
         card = Card(
             owner_id=approver.id,
@@ -291,8 +291,8 @@ def test_card_state_blocks_challenge(approval_setup, failure: str):
 def test_runner_commit_consumes_approval_once_and_checks_ownership(approval_setup):
     client, engine, key, card_id, request_id = approval_setup
     signer = auth(client, "approver", "sign-request-key")
-    base = auth(client, "operator", "prepare-first")
-    different = auth(client, "other", "other-operator")
+    base = auth(client, "deployer", "prepare-first")
+    different = auth(client, "other", "other-deployer")
     admin = auth(client, "admin", "admin-runner")
     approvals = f"/release-requests/{request_id}/signing-challenges"
     challenge = client.post(
@@ -383,14 +383,14 @@ def test_runner_disable_keeps_unknown_jobs_reconcilable(approval_setup):
     with Session(engine, expire_on_commit=False) as db, db.begin():
         release = db.get_one(ReleaseRequest, request_id)
         device = db.get_one(Device, release.device_id)
-        operator = db.scalars(select(User).where(User.username == "operator")).one()
+        deployer = db.scalars(select(User).where(User.username == "deployer")).one()
         now = int(time())
         jobs = [
             Deployment(
                 request_id=release.id,
                 device_id=device.id,
                 runner_id=device.runner_id,
-                prepared_by=operator.id,
+                prepared_by=deployer.id,
                 status=status,
                 prepared_at=now,
                 started_at=now if status == DeploymentStatus.UNKNOWN else None,
@@ -478,7 +478,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
     project_path = f"/projects/{original.project_id}"
     admin = auth(client, "admin", "policy-key")
     developer = auth(client, "developer", "draft-dual-key")
-    operator = auth(client, "operator", "prepare-dual-key")
+    deployer = auth(client, "deployer", "prepare-dual-key")
     policy = client.put(
         f"{project_path}/approval-policy",
         headers=admin,
@@ -529,7 +529,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
     assert submitted.status_code == 200, submitted.text
     group_id = submitted.json()["approval_group_id"]
     prepare = {"approval_group_id": group_id, "runner_id": runner_id}
-    before = client.post("/v2/deployments/prepare", headers=operator, json=prepare)
+    before = client.post("/v2/deployments/prepare", headers=deployer, json=prepare)
     assert before.status_code == 409 and before.json()["error"]["code"] == "QUORUM_NOT_MET"
 
     for count, username, card_id, key in (
@@ -556,7 +556,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
         assert group["effective"] is (count == 2)
         legacy = client.post(
             "/deployments/prepare",
-            headers=operator,
+            headers=deployer,
             json={
                 "approval_id": approved.json()["id"],
                 "runner_id": runner_id,
@@ -564,7 +564,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
         )
         assert legacy.status_code == 409
         assert legacy.json()["error"]["code"] == "APPROVAL_GROUP_INVALID"
-    prepared = client.post("/v2/deployments/prepare", headers=operator, json=prepare)
+    prepared = client.post("/v2/deployments/prepare", headers=deployer, json=prepare)
     assert prepared.status_code == 200, prepared.text
     job_id = prepared.json()["id"]
     runner = {"X-Runner-Token": "test-runner"}
@@ -576,7 +576,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
         commit = pool.submit(
             client.post,
             f"{job_path}/commit",
-            headers={**runner, **operator},
+            headers={**runner, **deployer},
         )
         freeze = pool.submit(
             client.post,
@@ -592,11 +592,11 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
     assert blocked_submit.json()["error"]["code"] == "PROJECT_FROZEN"
     blocked_prepare = client.post(
         "/v2/deployments/prepare",
-        headers={**operator, "Idempotency-Key": "freeze-prepare"},
+        headers={**deployer, "Idempotency-Key": "freeze-prepare"},
         json=prepare,
     )
     assert blocked_prepare.json()["error"]["code"] == "PROJECT_FROZEN"
-    deployment = client.get(f"/deployments/{job_id}", headers=operator).json()
+    deployment = client.get(f"/deployments/{job_id}", headers=deployer).json()
     if committed.status_code == 200:
         assert deployment["status"] == "STARTED"
         report = client.post(
@@ -628,7 +628,7 @@ def test_two_distinct_approvals_and_freeze_commit_race(approval_setup):
         },
     )
     assert unfrozen.status_code == 200
-    assert client.get(f"/deployments/{job_id}", headers=operator).json()["status"] == after
+    assert client.get(f"/deployments/{job_id}", headers=deployer).json()["status"] == after
 
 
 def test_comparison_uses_installed_baseline_for_release_and_rollback(approval_setup):
@@ -745,10 +745,10 @@ def test_comparison_uses_installed_baseline_for_release_and_rollback(approval_se
         json=completion_body(signed, card_key),
     )
     assert approval.status_code == 200
-    operator = auth(client, "operator", "rollback-prepare")
+    deployer = auth(client, "deployer", "rollback-prepare")
     prepare = client.post(
         "/deployments/prepare",
-        headers=operator,
+        headers=deployer,
         json={
             "approval_id": approval.json()["id"],
             "runner_id": device.runner_id,
@@ -757,7 +757,7 @@ def test_comparison_uses_installed_baseline_for_release_and_rollback(approval_se
     assert prepare.status_code == 200, prepare.text
     job_path = f"/runner/jobs/{prepare.json()['id']}"
     runner = {"X-Runner-Token": "test-runner", "Idempotency-Key": "rollback-runner"}
-    committed = client.post(f"{job_path}/commit", headers={**operator, **runner})
+    committed = client.post(f"{job_path}/commit", headers={**deployer, **runner})
     assert committed.status_code == 200, committed.text
     report = client.post(
         f"{job_path}/report",
@@ -770,7 +770,7 @@ def test_comparison_uses_installed_baseline_for_release_and_rollback(approval_se
         },
     )
     assert report.status_code == 200
-    deployments = client.get(f"/devices/{row.device_id}/deployments", headers=operator)
+    deployments = client.get(f"/devices/{row.device_id}/deployments", headers=deployer)
     assert deployments.json()["current_deployment_id"] == report.json()["id"]
 
 
@@ -921,9 +921,12 @@ def test_grant_claim_replay_and_reconciliation(approval_setup, monkeypatch):
     assert len(client.get("/me/quota-transactions", headers=owner).json()["items"]) == 1
 
 
-def test_concurrent_signs_cannot_spend_the_same_quota(approval_setup):
+@pytest.mark.parametrize("reuse_counter", [False, True], ids=["last-quota", "same-counter"])
+def test_concurrent_signs_cannot_double_spend_or_reuse_counter(approval_setup, reuse_counter):
     client, engine, key, card_id, request_id = approval_setup
+    balance = 2 if reuse_counter else 1
     with Session(engine, expire_on_commit=False) as db, db.begin():
+        db.get_one(Card, card_id).quota_balance = str(balance)
         original = db.get_one(ReleaseRequest, request_id)
         second = ReleaseRequest(
             **{
@@ -963,13 +966,23 @@ def test_concurrent_signs_cannot_spend_the_same_quota(approval_setup):
         return client.post(
             f"/signing-challenges/{challenge['id']}/complete",
             headers=idem,
-            json=completion_body(challenge, key, counter=index + 1),
+            json=completion_body(
+                challenge, key, counter=1 if reuse_counter else index + 1, before=balance
+            ),
         )
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(complete, (0, 1)))
     assert sorted(response.status_code for response in responses) == [200, 409]
-    assert client.get("/me/quota", headers=headers).json()["balance"] == "0"
+    rejected = next(
+        response.json()["error"] for response in responses if response.status_code == 409
+    )
+    if reuse_counter:
+        assert rejected["code"] == "INVALID_STATE"
+        assert rejected["message"] == "Card signature counter must increase."
+    else:
+        assert rejected["code"] == "QUOTA_INSUFFICIENT"
+    assert client.get("/me/quota", headers=headers).json()["balance"] == str(balance - 1)
     transactions = client.get(
         f"/projects/{original.project_id}/quota-transactions", headers=headers
     )

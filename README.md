@@ -1,6 +1,6 @@
 # ReleasePass
 
-Hệ thống quản lý phát hành APK có ký duyệt bằng thẻ. Mỗi bản cài lên thiết bị phải được Approver ký bằng thẻ ECDSA P-256 của chính mình, Operator chuẩn bị, và runner tiêu thụ quyền cài **đúng một lần**. Mọi thao tác đều được ghi audit mã hóa.
+Hệ thống quản lý phát hành APK có ký duyệt bằng thẻ. Mỗi bản cài lên thiết bị phải được Approver ký bằng thẻ ECDSA P-256 của chính mình, Approver chuẩn bị, và runner tiêu thụ quyền cài **đúng một lần**. Mọi thao tác đều được ghi audit mã hóa.
 
 Repo gồm backend FastAPI, web React và hai công cụ giả lập thẻ/runner để phát triển khi chưa có phần cứng thật.
 
@@ -27,7 +27,7 @@ Repo gồm backend FastAPI, web React và hai công cụ giả lập thẻ/runne
 - **Yêu cầu phát hành và rollback:** bản nháp, gửi duyệt, rút, từ chối, gửi lại; mọi thay đổi có `revision` chống ghi đè.
 - **Ký duyệt bằng thẻ:** challenge gắn với phiên đăng nhập, hết hạn sau 5 phút, chữ ký ECDSA trên descriptor chuẩn hóa kèm counter tăng dần.
 - **Duyệt đôi và khóa phát hành:** chính sách số người duyệt theo môi trường, nhóm approval, đóng băng (freeze) hoạt động phát hành theo dự án.
-- **Triển khai một lần:** Operator chuẩn bị job; runner commit cần cả token runner lẫn phiên của đúng Operator đã chuẩn bị; approval bị tiêu thụ trong cùng giao dịch. Job không rõ kết quả giữ khóa thiết bị đến khi được đối soát.
+- **Triển khai một lần:** Approver chuẩn bị job; runner commit cần cả token runner lẫn phiên của đúng Approver đã chuẩn bị; approval bị tiêu thụ trong cùng giao dịch. Job không rõ kết quả giữ khóa thiết bị đến khi được đối soát.
 - **So sánh và kiểm chứng APK:** so sánh với bản đang cài, kiểm chứng độc lập chữ ký và hash.
 - **Hạn mức ký duyệt:** cấp lượt ký, nhận qua ticket, sổ cái giao dịch, receipt và đối soát.
 - **Hồ sơ, audit, lịch sử:** ảnh hồ sơ mã hóa, audit AES-GCM, lịch sử dự án xuất CSV.
@@ -181,12 +181,12 @@ Luồng: Developer upload APK và tạo yêu cầu → Approver ký bằng thẻ
 5. **Approver** chuẩn bị triển khai trên web, rồi chạy runner simulator:
 
    ```powershell
-   uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --operator-user appr1
+   uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --approver-user appr1
    ```
 
    Thêm `--simulate failed`, `timeout` hoặc `tampered` để thử các ca lỗi.
 
-Script `scripts/e2e_happy_path.py` tự động chạy toàn bộ luồng trên với backend đang chạy. Chi tiết lệnh simulator ở [backend/README.md](backend/README.md).
+Script `scripts/e2e_happy_path.py` tự động chạy toàn bộ luồng trên với backend đang chạy. Xem [hướng dẫn simulator](tools/README.md) để kiểm tra điều kiện chạy và phiên bản lệnh.
 
 ## Kiểm thử
 

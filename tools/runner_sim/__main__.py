@@ -50,14 +50,14 @@ def run_job(
     client: httpx.Client,
     deployment_id: str,
     runner_token: str,
-    operator_token: str,
+    approver_token: str,
     simulate: str = "ok",
 ) -> dict:
     path = f"/runner/jobs/{deployment_id}"
     state_path = RUNNER_STATE / f"{UUID(deployment_id)}.json"
     runner = {"X-Runner-Token": runner_token}
-    operator = {"Authorization": f"Bearer {operator_token}"}
-    current = request_json(client, "GET", f"/deployments/{deployment_id}", headers=operator)
+    approver = {"Authorization": f"Bearer {approver_token}"}
+    current = request_json(client, "GET", f"/deployments/{deployment_id}", headers=approver)
     if current["status"] in {"SUCCEEDED", "FAILED"}:
         return current
     if current["status"] == "CANCELLED":
@@ -82,7 +82,7 @@ def run_job(
         client,
         "POST",
         f"{path}/commit",
-        headers={**runner, **operator, "Idempotency-Key": state["commit_key"]},
+        headers={**runner, **approver, "Idempotency-Key": state["commit_key"]},
     )
     if simulate == "timeout" and state["report"] is None:
         return job
@@ -111,7 +111,9 @@ def main() -> None:
     run = subcommands.add_parser("run")
     run.add_argument("deployment_id")
     run.add_argument("--runner-token-file", type=Path, required=True)
-    run.add_argument("--operator-user", required=True)
+    identity = run.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--approver-user")
+    identity.add_argument("--operator-user", dest="approver_user", help=argparse.SUPPRESS)
     run.add_argument("--simulate", choices=("ok", "failed", "timeout", "tampered"), default="ok")
     args = parser.parse_args()
     with httpx.Client(base_url=args.url, timeout=60) as client:
@@ -121,7 +123,7 @@ def main() -> None:
                 "POST",
                 "/auth/login",
                 json={
-                    "username": args.operator_user,
+                    "username": args.approver_user,
                     "password": getpass(),
                 },
             )

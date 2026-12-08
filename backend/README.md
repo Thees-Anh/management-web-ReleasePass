@@ -22,7 +22,7 @@ uv run python -m app.cli seed-dev
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-`GET /health` là kiểm tra tiến trình. Admin production được tạo bằng `uv run python -m app.cli create-admin <username>`, nhập mật khẩu qua prompt. Seed chỉ chạy khi `APP_ENV=dev`. Tài khoản seed gồm `admin`, `dev1`, `appr1`, `appr2`, `op1`, `aud1`, `multi1` và `admin_appr`. Admin cần role riêng nếu thực hiện thao tác nghiệp vụ theo dự án.
+`GET /health` là kiểm tra tiến trình. Admin production được tạo bằng `uv run python -m app.cli create-admin <username>`, nhập mật khẩu qua prompt. Seed chỉ chạy khi `APP_ENV=dev`. Tài khoản seed gồm `admin`, `dev1`, `appr1`, `appr2`, `dev_appr`, `multi1` và `admin_appr`. Admin cần role riêng nếu thực hiện thao tác nghiệp vụ theo dự án.
 
 ## Mô phỏng thẻ và runner
 
@@ -39,13 +39,15 @@ uv run python ../tools/card_sim --user appr1 revoke-approval <approval-id> <card
 
 `sign-request` lấy và xác nhận bản so sánh trước khi tạo challenge trong cùng phiên. Với `sign-challenge`, dùng `--session-token-file` từ chính phiên đã tạo challenge và lưu file trong thư mục local bị Git bỏ qua. Khi phản hồi bị mất, chạy lại `claim-grant` với grant ID ban đầu hoặc `sign-challenge` với challenge ID và cùng token phiên để nộp receipt đã lưu. Nếu phiên ký đã hết, dùng `reconcile-spend <card-id> <challenge-id>` để ghi lượt đã dùng bằng receipt cũ. Đối soát này không cấp quyền triển khai.
 
-Tạo runner qua API Admin hoặc cấp token cho runner seed qua `rotate-token`. Lưu token vào file riêng trên máy runner rồi chạy bằng tài khoản Operator đã prepare job.
+Tạo runner qua API Admin hoặc cấp token cho runner seed qua `rotate-token`. Lưu token vào file riêng trên máy runner rồi chạy bằng tài khoản Approver đã prepare job.
 
 ```powershell
-uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --operator-user op1
+uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --approver-user appr1
 ```
 
 `--simulate failed` báo lỗi cài, `timeout` để job chờ đối soát và `tampered` kiểm tra từ chối APK sai SHA-256 trước commit. Job quá `DEPLOYMENT_TIMEOUT_SECONDS` được chuyển sang `UNKNOWN` và vẫn khóa thiết bị.
+
+Xem [hướng dẫn simulator](../tools/README.md) để kiểm tra điều kiện chạy và phiên bản lệnh.
 
 ## Kiểm tra và xuất hợp đồng
 

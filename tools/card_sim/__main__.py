@@ -161,10 +161,10 @@ def balance_proof(
 
 
 def claim_grant(client: httpx.Client, grant_id: str, *, confirm: bool = True) -> dict:
-    card = next((row for row in call(client, "GET", "/cards") if row["status"] == "ACTIVE"), None)
-    if card is None:
+    card_id = call(client, "GET", "/me/quota")["card_id"]
+    card = call(client, "GET", f"/cards/{card_id}")
+    if card["status"] != "ACTIVE":
         raise SystemExit("No active card.")
-    card_id = card["id"]
     path = card_file(card_id)
     local = json.loads(path.read_text(encoding="utf-8"))
     pending = local.setdefault("pending_grants", {})

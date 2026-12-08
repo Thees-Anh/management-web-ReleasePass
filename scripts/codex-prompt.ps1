@@ -29,6 +29,7 @@ if ($PromptFile) {
 $env:UV_CACHE_DIR = Join-Path $root '.cache/uv'
 $env:npm_config_cache = Join-Path $root '.cache/npm'
 $uvPython = (Join-Path $env:APPDATA 'uv/python') -replace '\\', '/'
+$toolsDir = (Join-Path $root 'tools') -replace '\\', '/'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $logDir "$Name-$stamp.log"
 $last = Join-Path $logDir "$Name-$stamp-last.md"
@@ -38,10 +39,10 @@ $promptPath = Join-Path $logDir "$Name-$stamp-prompt.md"
 
 # Gọi qua cmd để stdin/stdout/stderr chuyển hướng thuần (PowerShell 5.1 biến stderr của exe thành lỗi).
 # Đường dẫn repo và uv python không có khoảng trắng nên không cần nháy bên trong lệnh.
-if ("$root$uvPython" -match '\s') { throw 'Đường dẫn chứa khoảng trắng, cần sửa cách gọi cmd.' }
+if ("$root$uvPython$toolsDir" -match '\s') { throw 'Đường dẫn chứa khoảng trắng, cần sửa cách gọi cmd.' }
 $ErrorActionPreference = 'Continue'
 $cmdLine = "codex exec -c model_reasoning_effort=$Effort -s workspace-write -c sandbox_workspace_write.network_access=true " +
-    "-c sandbox_workspace_write.writable_roots=['$uvPython'] -C $root -o $last - < $promptPath > $log 2>&1"
+    "-c sandbox_workspace_write.writable_roots=['$uvPython','$toolsDir'] -C $root -o $last - < $promptPath > $log 2>&1"
 cmd /c $cmdLine
 Write-Output "Exit: $LASTEXITCODE"
 Write-Output "Log: $log"

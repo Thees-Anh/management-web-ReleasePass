@@ -118,3 +118,22 @@ Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenA
 - Hai danh sách khoản cấp hạn mức áp dụng quyền Admin hoặc phạm vi chủ thẻ. Work-summary dùng `COUNT` trong PostgreSQL theo quyền đọc dự án và dữ liệu cá nhân của người gọi.
 - Ruff, mypy và xuất OpenAPI đạt. Toàn bộ pytest trên PostgreSQL đạt 245 ca trong 9 phút 39 giây, có 1 cảnh báo deprecation từ Starlette TestClient. Nhóm kiểm thử HTTP tập trung đạt 5 ca.
 - Bản vá lệnh `confirm-profile-change` trong `.cache/be4-card-sim.patch` đã qua Ruff, kiểm tra ký và gửi lại khi mất phản hồi, và xác nhận thành công qua FastAPI/PostgreSQL. Windows từ chối ghi `tools/card_sim/__main__.py`, nên bản vá chưa được áp dụng vào tệp chính.
+
+## BE5 — Nghiệm thu backend ba vai trò
+
+| Kịch bản | Test HTTP | Kết quả |
+| --- | --- | --- |
+| 1. Hai dự án và capability theo membership | `test_01_project_capabilities` | Đạt |
+| 2. Developer upload APK, các action ký, nhận quota, prepare, commit và quản trị trả 403 | `test_02_developer_upload_and_direct_denials` | Đạt |
+| 3. Approver ký, prepare và chạy đến SUCCEEDED; từ chối upload, tạo yêu cầu và quản trị | `test_03_approver_sign_prepare_and_run` | Đạt |
+| 4. Chặn requester tự duyệt/tự cài, Admin thuần và người commit sai phạm vi | `test_04_requester_and_pure_admin_cannot_sign_or_deploy` | Đạt |
+| 5. Nhận quota riêng, đổi PIN giữ dữ liệu, đọc lại theo Card ID và chặn sai chủ | `test_05_quota_claim_and_pin_preserve_card_data` | Đạt với simulator và API; không dùng thẻ thật |
+| 6. Revoke, freeze, quorum, hết hạn, sai APK, replay, phiên hết hạn, revision 409 và UNKNOWN | `test_06_revision_and_revoked_approval_block_deployment`, `test_03_approver_sign_prepare_and_run`, `test_card_state_blocks_challenge`, `test_challenge_is_session_bound_and_signature_checked`, `test_expired_session_and_logout`, `test_request_permissions_revision_and_replay`, hai test commit bên dưới | Đạt |
+| Đồng thời: commit và freeze | `test_two_distinct_approvals_and_freeze_commit_race` | Đạt |
+| Đồng thời: hai commit cùng approval | `test_runner_commit_consumes_approval_once_and_checks_ownership` | Đạt |
+| Đồng thời: hai chữ ký cùng counter; hai khoản chi khi số dư là 1 | `test_concurrent_signs_cannot_double_spend_or_reuse_counter[same-counter]`, `[last-quota]` | Đạt cả hai |
+
+- Windows từ chối ghi vào `tools/card_sim/` và `tools/runner_sim/`. [Bản vá simulator](simulators-3-roles.patch) chuyển nhận quota sang `/me/quota` và thêm `--approver-user` với alias cũ ẩn. `git apply --check` thành công. Trên bản sao đã áp dụng bản vá, `appr1` nhận quota, ký, prepare và run đến `SUCCEEDED`; ca đổi PIN và kiểm tra cả hai cờ CLI cũng đạt.
+- Ruff backend, script E2E và hai simulator kiểm tra đạt. Ruff khi quét toàn bộ `tools/` báo một lỗi E501 ở `tools/apk_fixtures/build_fixtures.py:190`. Mypy đạt trên 61 tệp nguồn. Xuất OpenAPI thành công, nội dung hợp đồng giữ nguyên.
+- Toàn bộ pytest trên PostgreSQL đạt 253 ca trong 10 phút 28 giây, với một cảnh báo deprecation của Starlette TestClient. Chạy lại riêng hai ca ký đồng thời sau khi bổ sung kiểm tra mã lỗi và lý do từ chối, cả hai đạt.
+- Tìm kiếm phân biệt hoa thường không thấy `OPERATOR` hoặc `AUDITOR` trong `backend/app` và `tools/`. Migration lịch sử và các test bảo vệ tương thích vẫn dùng tên role cũ.

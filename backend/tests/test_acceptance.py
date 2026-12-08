@@ -1,12 +1,217 @@
+import json
 from collections.abc import Iterator
+from importlib import import_module
+from pathlib import Path
 from re import sub
+from types import SimpleNamespace
 
+import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from test_permission_matrix import (
+    APK_V2,
+    PASSWORD,
+    REASON,
+    REVISION,
+    RUNNER_TOKEN,
+    Seeded,
+    assert_status,
+    exercise_endpoint,
+    seeded,
+)
 
 from app.config import Settings
 from app.main import create_app
+
+__all__ = ["seeded"]
+
+
+@pytest.fixture
+def simulators(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+    card = import_module("tools.card_sim.__main__")
+    runner = import_module("tools.runner_sim.__main__")
+    monkeypatch.setattr(card, "CARDS", tmp_path / "cards")
+    monkeypatch.setattr(runner, "RUNNER_STATE", tmp_path / "runner")
+    return card, runner
+
+
+def test_01_project_capabilities(seeded: Seeded) -> None:
+    expected = {}
+    for name, user, role, actions in (
+        ("Acceptance A", "accept_dev", "DEVELOPER", {"artifact.upload", "request.manage_own"}),
+        ("Acceptance B", "accept_appr", "APPROVER", {"request.review", "deployment.run_own"}),
+    ):
+        account = assert_status(
+            seeded.send("admin", "POST", "/users", {"username": user, "password": PASSWORD}),
+            200,
+        )
+        project = assert_status(seeded.send("admin", "POST", "/projects", {"name": name}), 200)
+        for user_id in (seeded.users["multi1"], account["id"]):
+            assert_status(
+                seeded.send(
+                    "admin",
+                    "POST",
+                    f"/projects/{project['id']}/members",
+                    {"user_id": user_id, "role": role},
+                ),
+                200,
+            )
+        expected[project["id"]] = role, actions
+    me = assert_status(seeded.send("multi1", "GET", "/me"), 200)
+    assert me["system_capabilities"] == []
+    visible = {row["project_id"]: row for row in me["projects"]}
+    for project_id, (role, actions) in expected.items():
+        assert visible[project_id]["roles"] == [role]
+        assert (
+            set(visible[project_id]["capabilities"])
+            & {
+                "artifact.upload",
+                "request.manage_own",
+                "request.review",
+                "deployment.run_own",
+            }
+            == actions
+        )
+
+
+def test_02_developer_upload_and_direct_denials(seeded: Seeded) -> None:
+    assert (
+        assert_status(exercise_endpoint(seeded, "dev1", "upload"), 200)["sha256"]
+        == APK_V2["sha256"]
+    )
+    for endpoint in ("signing-challenges", "quota-claim", "audit-events"):
+        assert_status(exercise_endpoint(seeded, "dev1", endpoint), 403)
+    approval = seeded.approval(seeded.release(submit=True))
+    assert_status(seeded.prepare("dev1", approval), 403)
+    job = assert_status(seeded.prepare("appr1", approval), 200)
+    assert_status(seeded.commit("dev1", job["id"]), 403)
+
+
+def use_session(seeded: Seeded, user: str) -> str:
+    assert_status(seeded.send(user, "GET", "/me"), 200)
+    token = seeded.tokens[user]
+    seeded.client.headers["Authorization"] = f"Bearer {token}"
+    return token
+
+
+def test_03_approver_sign_prepare_and_run(seeded: Seeded, simulators) -> None:
+    card, runner = simulators
+    for endpoint in ("upload", "release-create", "audit-events"):
+        assert_status(exercise_endpoint(seeded, "appr1", endpoint), 403)
+    release = f"/release-requests/{seeded.release(submit=True)}"
+    comparison = assert_status(seeded.send("appr1", "GET", f"{release}/comparison"), 200)
+    card.save_card(
+        card.card_file(seeded.card),
+        {
+            "private_scalar": hex(seeded.signing_key.private_numbers().private_value),
+            "sign_counter": "0",
+            "balance": "1",
+            "receipts": [],
+        },
+    )
+    challenge = assert_status(
+        seeded.send(
+            "appr1",
+            "POST",
+            f"{release}/signing-challenges",
+            seeded.challenge_body(comparison["comparison_version"]),
+        ),
+        200,
+    )
+    token = use_session(seeded, "appr1")
+    approval = card.sign_challenge(seeded.client, challenge, confirm=False)
+    job = assert_status(seeded.prepare("appr1", approval), 200)
+    assert job["prepared_by"] == seeded.users["appr1"]
+    with pytest.raises(ValueError, match="APK SHA-256 mismatch"):
+        runner.run_job(seeded.client, job["id"], RUNNER_TOKEN, token, simulate="tampered")
+    path = f"/deployments/{job['id']}"
+    assert assert_status(seeded.send("appr1", "GET", path), 200)["status"] == "PREPARED"
+    result = runner.run_job(seeded.client, job["id"], RUNNER_TOKEN, token)
+    assert result["status"] == "SUCCEEDED"
+    assert result["installed_sha256"] == challenge["descriptor"]["artifact_sha256"]
+
+
+def test_04_requester_and_pure_admin_cannot_sign_or_deploy(seeded: Seeded) -> None:
+    release = seeded.release("dev_appr", submit=True)
+    path = f"/release-requests/{release}"
+    comparison = assert_status(seeded.send("appr1", "GET", f"{path}/comparison"), 200)
+    body = seeded.challenge_body(comparison["comparison_version"])
+    denied = seeded.send("dev_appr", "POST", f"{path}/signing-challenges", body)
+    assert assert_status(denied, 403)["error"]["code"] == "SELF_APPROVAL_FORBIDDEN"
+    assert_status(seeded.send("admin", "POST", f"{path}/signing-challenges", body), 403)
+    assert_status(exercise_endpoint(seeded, "admin", "upload"), 403)
+    approval = seeded.approval(release)
+    denied = seeded.prepare("dev_appr", approval)
+    assert assert_status(denied, 403)["error"]["code"] == "SELF_DEPLOY_FORBIDDEN"
+    assert_status(seeded.prepare("admin", approval), 403)
+    job = assert_status(seeded.prepare("appr1", approval), 200)
+    for user in ("admin", "appr2"):
+        assert assert_status(seeded.commit(user, job["id"]), 403)["error"]["code"] == (
+            "PREPARER_MISMATCH"
+        )
+    member = f"/projects/{seeded.project}/members/{seeded.users['appr1']}/APPROVER"
+    assert_status(seeded.send("admin", "DELETE", member), 204)
+    assert_status(seeded.commit("appr1", job["id"]), 403)
+
+
+def test_05_quota_claim_and_pin_preserve_card_data(seeded: Seeded, simulators) -> None:
+    card, _ = simulators
+    use_session(seeded, "admin")
+    enrolled = card.enroll(seeded.client, SimpleNamespace(owner_id=seeded.users["appr2"]))
+    card_id = enrolled["id"]
+    path = f"/cards/{card_id}"
+    grant = assert_status(seeded.send("admin", "POST", f"{path}/quota-grants", seeded.grant()), 200)
+    use_session(seeded, "appr2")
+    quota = assert_status(seeded.send("appr2", "GET", "/me/quota"), 200)
+    assert quota["balance"] == "0" and quota["card_id"] == card_id
+    grant_path = f"/quota-grants/{grant['id']}"
+    assert_status(seeded.send("appr1", "POST", f"{grant_path}/claim", {"card_id": card_id}), 403)
+    envelope = card.call(seeded.client, "POST", f"{grant_path}/claim", {"card_id": card_id})
+    ticket = envelope["ticket"]
+    local_file = card.card_file(card_id)
+    local = json.loads(local_file.read_text(encoding="utf-8"))
+    proof = card.balance_proof(
+        card.card_private_key(local),
+        "releasepass.quota.grant-receipt.v1",
+        card_id,
+        envelope["ticket_hash"],
+        ticket["operation_id"],
+        ticket["key_version"],
+        1,
+        0,
+        2,
+    )
+    card.call(seeded.client, "POST", f"{grant_path}/complete", {**proof, "card_id": card_id})
+    card.save_card(local_file, {**local, "sign_counter": "1", "balance": "2"})
+    assert assert_status(seeded.send("appr2", "GET", "/me/quota"), 200)["balance"] == "2"
+    change = SimpleNamespace(card_id=card_id, command="change-pin")
+    before = local_file.read_bytes()
+    use_session(seeded, "appr1")
+    with pytest.raises(SystemExit, match="403"):
+        card.owner_command(seeded.client, change)
+    assert local_file.read_bytes() == before
+    use_session(seeded, "appr2")
+    updated = card.owner_command(seeded.client, change)
+    assert updated["id"] == card_id and updated["last_sign_counter"] == "2"
+    assert json.loads(local_file.read_bytes()) == {**local, "sign_counter": "2", "balance": "2"}
+    reconnected = card.owner_command(
+        seeded.client, SimpleNamespace(card_id=card_id, command="show")
+    )
+    assert reconnected == updated
+    assert assert_status(seeded.send("appr2", "GET", "/me/quota"), 200)["balance"] == "2"
+
+
+def test_06_revision_and_revoked_approval_block_deployment(seeded: Seeded) -> None:
+    release = seeded.release()
+    path = f"/release-requests/{release}"
+    assert_status(seeded.send("dev1", "POST", f"{path}/submit", {"revision": 2}), 409)
+    assert_status(seeded.send("dev1", "POST", f"{path}/submit", REVISION), 200)
+    approval = seeded.approval(release)
+    revoked = seeded.send("admin", "POST", f"/approvals/{approval['id']}/emergency-revoke", REASON)
+    assert assert_status(revoked, 200)["status"] == "REVOKED"
+    assert_status(seeded.prepare("appr1", approval), 409)
 
 
 def api_routes(routes: list) -> Iterator[APIRoute]:
