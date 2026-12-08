@@ -9,6 +9,7 @@ import { CreateRequest } from './CreateRequest'
 export function RollbackPicker({ projectId, projectName, user, jobs, requests }: {
   projectId: string; projectName: string; user: Me; jobs: Job[]; requests: ReleaseRequest[]
 }) {
+  const [selectedDevice, selectDevice] = useState('')
   const [selected, select] = useState('')
   const { maintenance } = useSession()
   const successful = jobs.filter((job) => job.status === 'SUCCEEDED')
@@ -28,20 +29,32 @@ export function RollbackPicker({ projectId, projectName, user, jobs, requests }:
       const eligible = successful.filter((job) => currentJobs.some((currentJob) =>
         currentJob?.device_id === job.device_id && currentJob.id !== job.id
         && job.finished_at !== null && currentJob.finished_at !== null && job.finished_at < currentJob.finished_at))
-      const job = eligible.find(({ id }) => id === selected)
+      const eligibleDevices = [...new Set(eligible.map((item) => item.device_id))]
+      const device = eligibleDevices.includes(selectedDevice) ? selectedDevice : eligibleDevices[0]
+      const deviceHistory = eligible.filter((item) => item.device_id === device)
+      const job = deviceHistory.find(({ id }) => id === selected)
       if (eligible.length === 0) return <p className="text-muted-foreground">Chưa có lượt triển khai cũ đủ điều kiện.</p>
       return <>
+        {eligibleDevices.length > 1 && <label className="block max-w-xl space-y-1.5 text-sm font-medium">
+          <span>Thiết bị trong lịch sử</span>
+          <select className="read-select" value={device} onChange={(event) => {
+            selectDevice(event.target.value)
+            select('')
+          }}>
+            {eligibleDevices.map((id) => <option key={id} value={id}>{id}</option>)}
+          </select>
+        </label>}
         <label className="block max-w-xl space-y-1.5 text-sm font-medium">
           <span>Lượt triển khai cũ</span>
           <select className="read-select" disabled={!!maintenance} value={job?.id ?? ''} onChange={(event) => select(event.target.value)}>
             <option value="">Chọn lượt triển khai</option>
-            {eligible.map((item) => <option key={item.id} value={item.id}>
+            {deviceHistory.map((item) => <option key={item.id} value={item.id}>
               Phiên bản {item.observed_version_code ?? '—'} · {item.id}
             </option>)}
           </select>
         </label>
         {job && <><p className="text-sm text-muted-foreground">Hoàn tất lúc <EpochTime seconds={job.finished_at} /></p>
-          <CreateRequest key={job.id} projectId={projectId} projectName={projectName} user={user} rollbackTarget={job.id} rollbackEnvironment={requests.find((item) => item.id === job.request_id)?.environment_id} /></>}
+          <CreateRequest key={job.id} projectId={projectId} projectName={projectName} user={user} rollbackTarget={job} rollbackBaseline={currentJobs.find((item) => item?.device_id === job.device_id)} rollbackEnvironment={requests.find((item) => item.id === job.request_id)?.environment_id} /></>}
       </>
     }}</QueryView>
   </section>

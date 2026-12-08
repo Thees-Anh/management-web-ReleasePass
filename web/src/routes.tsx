@@ -1,5 +1,3 @@
-import { FrozenBanner } from '@/features/extended/FrozenBanner'
-import { ComparisonPage, VerificationPage } from '@/features/extended/EvidencePages'
 import { MyQuotaPage } from '@/features/extended/QuotaPages'
 import { QuotaGrantsPage } from '@/features/admin/QuotaGrantsPage'
 import { ProfilePage } from '@/features/extended/ProfilePage'
@@ -21,7 +19,6 @@ import { useSession } from '@/auth/session-context'
 import { useMe } from '@/auth/useMe'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { WorkspaceLayout, type Workspace } from '@/components/WorkspaceLayout'
-import { features } from '@/config/features'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { LoginPage } from '@/features/login/LoginPage'
 import { PageState } from '@/components/ui/PageState'
@@ -75,19 +72,20 @@ function ProjectPage({ page: Page }: { page: ComponentType<{ projectId: string; 
 }
 
 function RequestRoute() {
-  const { id } = useParams()
+  const { id, tab } = useParams()
   const { user, project } = useOutletContext<Workspace>()
   const request = useQuery({
     queryKey: ['release-request', id],
     queryFn: ({ signal }) => projectsApi.request(id ?? '', signal),
-    enabled: !!id,
+    enabled: !!id && (!tab || ['compare', 'verification', 'history'].includes(tab)),
   })
+  if (tab !== undefined && tab !== 'compare' && tab !== 'verification' && tab !== 'history') return <Navigate to={'/requests/' + id} replace />
   if ((request.data && !canReadProject(user, request.data.project_id))
     || (request.error instanceof ApiError && request.error.status === 403)) {
     return <Forbidden error={request.error instanceof ApiError ? request.error : undefined} />
   }
   if (request.error && (!request.data || !(request.error instanceof ApiError) || request.error.code !== 'BACKEND_UNAVAILABLE')) return <ErrorBanner error={request.error} />
-  return request.data ? <RequestPage key={request.data.id} request={request.data} user={user} projectName={project?.id === request.data.project_id ? project.name : request.data.project_id} /> : <LoadingSkeleton />
+  return request.data ? <RequestPage key={request.data.id} tab={tab} request={request.data} user={user} projectName={project?.id === request.data.project_id ? project.name : request.data.project_id} /> : <LoadingSkeleton />
 }
 
 function InboxRoute() {
@@ -119,16 +117,6 @@ function ControlRoute() {
     ? <Navigate to={`/admin/projects/${id}?tab=release`} replace /> : <Forbidden />
 }
 
-function EvidenceRoute({ compare }: { compare?: boolean }) {
-  const { id } = useParams()
-  const enabled = compare ? features.apkCompare : features.verification
-  const project = useQuery({ queryKey: ['release-request', id], enabled: enabled && features.releaseFreeze && !!id,
-    queryFn: ({ signal }) => projectsApi.request(id!, signal) })
-  if (!id) return <Forbidden />
-  return <><FrozenBanner projectId={project.data?.project_id} />
-    {compare ? <ComparisonPage requestId={id} /> : <VerificationPage requestId={id} />}</>
-}
-
 function QuotaRoute() {
   const { user } = useOutletContext<Workspace>()
   return <MyQuotaPage user={user} />
@@ -149,9 +137,7 @@ export function AppRoutes() {
       <Route path="/projects/:id/artifacts" element={<ProjectPage page={ArtifactsPage} />} />
       <Route path="/projects/:id/requests" element={<ProjectPage page={RequestsPage} />} />
       <Route path="/projects/:id/history" element={<ProjectPage page={HistoryPage} />} />
-      <Route path="/requests/:id" element={<RequestRoute />} />
-      <Route path="/requests/:id/compare" element={<EvidenceRoute compare />} />
-      <Route path="/requests/:id/verification" element={<EvidenceRoute />} />
+      <Route path="/requests/:id/:tab?" element={<RequestRoute />} />
       <Route path="/approvals/inbox" element={<InboxRoute />} />
       <Route path="/deployments" element={<DeploymentRoute />} />
       <Route path="/my-quota" element={<PersonalCardRoute page={QuotaRoute} />} />

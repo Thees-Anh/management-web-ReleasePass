@@ -83,7 +83,7 @@ for (const width of [1440, 1280, 768, 390]) {
     await link.click()
     if (width < 768) await expect(page.getByRole('dialog')).toBeHidden()
     const table = page.getByRole('region', { name: 'Danh sách APK' })
-    await expect(table.getByRole('columnheader', { name: 'SHA-256 APK' })).toBeAttached()
+    await expect(table.getByRole('columnheader', { name: 'Phiên bản' })).toBeAttached()
     expect(await table.evaluate((element) => element.clientWidth)).toBeLessThan(width)
     await expectViewport(page)
     if (width < 768) await page.getByRole('button', { name: 'Mở điều hướng' }).click()
@@ -91,7 +91,7 @@ for (const width of [1440, 1280, 768, 390]) {
     await page.getByRole('button', { name: 'Tạo yêu cầu' }).click()
     const form = page.getByRole('form', { name: 'Tạo yêu cầu phát hành' })
     await expect(form.getByLabel('Bản APK')).toBeVisible()
-    await expect(form.getByLabel('Lý do')).toBeVisible()
+    await expect(form.getByRole('button', { name: 'Tiếp tục' })).toBeVisible()
     await expectViewport(page)
   })
 }

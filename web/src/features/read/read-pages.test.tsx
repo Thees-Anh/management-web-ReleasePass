@@ -50,13 +50,13 @@ function show(page: ReactElement) {
 const cases = [
   {
     title: 'Kho APK', page: <ArtifactsPage projectId={project.id} />,
-    sample: mockArtifacts[0].artifact.version_name, path: '/api/artifacts',
-    empty: [], emptyText: 'Dự án chưa có APK.',
+    sample: mockArtifacts[0].artifact.version_name, path: '/api/projects/:id/artifacts',
+    empty: [], emptyText: 'Chưa có APK trên trang này.',
   },
   {
     title: 'Yêu cầu phát hành', page: <RequestsPage projectId={project.id} />,
-    sample: requests[0].reason, path: '/api/release-requests',
-    empty: [], emptyText: 'Dự án chưa có yêu cầu.',
+    sample: requests[0].reason, path: '/api/v2/release-requests',
+    empty: { items: [], total: 0 }, emptyText: 'Không có yêu cầu khớp bộ lọc.',
   },
   {
     title: 'Chi tiết yêu cầu', page: <RequestPage request={requests[2]} />,
@@ -109,14 +109,15 @@ describe.each(cases)('$title', ({ page, sample, path, empty, emptyText }) => {
   })
 })
 
-it('intersects client-side request filters', async () => {
+it('combines status and version or package search on the server', async () => {
   show(<RequestsPage projectId={project.id} />)
   await screen.findByText(requests[0].reason)
   fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'PENDING_APPROVAL' } })
-  expect(screen.getByText(requests[0].reason)).toBeVisible()
+  expect(await screen.findByText(requests[0].reason)).toBeVisible()
   expect(screen.queryByText(requests[1].reason)).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'ROLLBACK' } })
-  expect(screen.getByText('Không có yêu cầu khớp bộ lọc.')).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched.package' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Tìm' }))
+  expect(await screen.findByText('Không có yêu cầu khớp bộ lọc.')).toBeVisible()
 })
 
 it('paginates receipt archives and renders the untruncated counter and signature', async () => {

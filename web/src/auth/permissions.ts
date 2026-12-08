@@ -20,6 +20,9 @@ export const hasSystemCapability = (user: Me, action: Action) =>
 
 export const canReadProject = (user: Me, projectId: string) => hasProjectCapability(user, projectId, 'project.read')
 export const canUploadArtifact = (user: Me, projectId: string) => hasProjectCapability(user, projectId, 'artifact.upload')
+export const canArchiveArtifact = (user: Me, artifact: { project_id: string; uploaded_by: string }) =>
+  user.active && (user.is_admin || (user.id === artifact.uploaded_by
+    && hasProjectCapability(user, artifact.project_id, 'artifact.archive_own')))
 export const canCreateRequest = (user: Me, projectId: string) => hasProjectCapability(user, projectId, 'request.manage_own')
 export const canCreateRollback = canCreateRequest
 export const canExportHistory = (user: Me, projectId: string) => hasProjectCapability(user, projectId, 'history.export')

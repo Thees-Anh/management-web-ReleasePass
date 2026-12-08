@@ -1,10 +1,11 @@
+import type { components } from '@/types/generated/api'
 import { maintenanceHandlers } from './maintenance'
 import { extendedErrorHandlers } from './error-fixtures'
 import { controlHandlers, freezeError } from './control-handlers'
 import { comparisonFor, descriptorFor, signedDescriptors } from './evidence-handlers'
 import { approverIds, beginRound, controlFor, currentDeployment, groupFor, requiredFor } from './release-state'
 import { signQuotaError, spendQuota } from './quota-handlers'
-import { hasProjectCapability, isAssignedApprover } from '@/auth/permissions'
+import { canArchiveArtifact, hasProjectCapability, isAssignedApprover } from '@/auth/permissions'
 import { evidenceHandlers } from './evidence-handlers'
 import { quotaHandlers, simulateGrant } from './quota-handlers'
 import { extendedHandlers } from './extended-handlers'
@@ -20,6 +21,11 @@ import type { HealthResponse } from '@/types'
 import type { Job, Me, ReleaseRequest } from '@/types/phase-one'
 import { apkAssets } from './apk-assets'
 import { accounts, approvals, cards, devices, environments, mockArtifacts, mockPassword, jobs, projects, receipts, requests, revocations } from './seed'
+
+type ArchiveFields = Pick<components['schemas']['ArtifactArchiveView'], 'archived_at' | 'archived_by' | 'archive_reason' | 'version'>
+const archiveStates = new Map<string, ArchiveFields>()
+const archiveState = (id: string): ArchiveFields => archiveStates.get(id) ??
+  { archived_at: null, archived_by: null, archive_reason: null, version: 1 }
 
 const attempts = new Map<string, number[]>()
 
@@ -107,6 +113,24 @@ export const handlers = [
     HttpResponse.json(user, { headers: responseHeaders(request) }))),
   http.get('/api/projects', ({ request }) => authenticated(request, (user) =>
     HttpResponse.json(projects.filter((project) => canRead(user, project.id)), { headers: responseHeaders(request) }))),
+  http.get('/api/v2/release-requests', ({ request }) => authenticated(request, (user) => {
+    const params = new URL(request.url).searchParams
+    const project = params.get('project_id') ?? ''
+    if (!canRead(user, project)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc dự án.')
+    const statuses = params.getAll('status')
+    const q = params.get('q')?.toLowerCase()
+    const offset = Number(params.get('offset') ?? 0)
+    const limit = Number(params.get('limit') ?? 50)
+    const matches = requests.filter((item) => {
+      if (item.project_id !== project || (statuses.length && !statuses.includes(item.status))) return false
+      if (params.get('mine') === 'true' && item.requester_id !== user.id) return false
+      if (params.get('assigned_to_me') === 'true' && !isAssignedApprover(user, item)) return false
+      if (!q) return true
+      const artifact = mockArtifacts.find(({ artifact }) => artifact.id === item.artifact_id)?.artifact
+      return !!artifact && [artifact.package_name, artifact.version_name, artifact.version_code].some((value) => value.toLowerCase().includes(q))
+    }).sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))
+    return HttpResponse.json({ items: matches.slice(offset, offset + limit), total: matches.length }, { headers: responseHeaders(request) })
+  })),
   http.get('/api/release-requests', ({ request }) => {
     const projectId = new URL(request.url).searchParams.get('project_id')
     if (!projectId) return authenticated(request, () => failure(request, 422, 'VALIDATION_ERROR', 'Thiếu project_id.'))
@@ -152,6 +176,19 @@ export const handlers = [
   http.post('/api/release-requests/:id/withdraw', ({ request, params }) => transition(request, String(params.id), 'withdraw')),
   http.post('/api/release-requests/:id/resubmit', ({ request, params }) => transition(request, String(params.id), 'resubmit')),
   http.post('/api/rollback-requests', ({ request }) => createRollback(request)),
+  http.get('/api/projects/:id/artifacts', ({ request, params }) => {
+    const filters = new URL(request.url).searchParams
+    const offset = Number(filters.get('offset') ?? 0)
+    const limit = Number(filters.get('limit') ?? 50)
+    return projectResponse(request, String(params.id), () => mockArtifacts
+      .filter(({ artifact }) => artifact.project_id === params.id)
+      .map(({ artifact }) => ({ ...artifact, ...archiveState(artifact.id) }))
+      .filter((artifact) => filters.get('include_archived') === 'true' || artifact.archived_at === null)
+      .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))
+      .slice(offset, offset + limit))
+  }),
+  http.post('/api/artifacts/:id/archive', ({ request, params }) => archiveArtifact(request, String(params.id), true)),
+  http.post('/api/artifacts/:id/restore', ({ request, params }) => archiveArtifact(request, String(params.id), false)),
   http.get('/api/artifacts', ({ request }) => {
     const projectId = new URL(request.url).searchParams.get('project_id')
     if (!projectId) return authenticated(request, () => failure(request, 422, 'VALIDATION_ERROR', 'Thiếu project_id.'))
@@ -268,6 +305,7 @@ function invalidDraft(request: Request, user: Me, data: z.infer<typeof draftSche
   if (!mockArtifacts.some(({ artifact }) => artifact.id === artifact_id && artifact.project_id === project_id)) {
     return invalidField(request, 'artifact_id', 'APK không thuộc dự án.')
   }
+  if (archiveState(artifact_id).archived_at !== null) return failure(request, 409, 'ARTIFACT_ARCHIVED', 'APK đã lưu trữ.')
   if (!environments.some((item) => item.id === environment_id && item.project_id === project_id)) {
     return invalidField(request, 'environment_id', 'Môi trường không thuộc dự án.')
   }
@@ -421,6 +459,30 @@ function createRollback(request: Request, v2 = false) {
     requests.push(item)
     return respondRequest(request, item, 201)
   }))
+}
+
+function archiveArtifact(request: Request, id: string, archive: boolean) {
+  return authenticated(request, (user) => {
+    const artifact = mockArtifacts.find(({ artifact }) => artifact.id === id)?.artifact
+    if (!artifact || !canArchiveArtifact(user, artifact)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền lưu trữ APK.')
+    return mutation(request, user, '/artifacts/' + id + (archive ? '/archive' : '/restore'), (bytes) => {
+      const input = z.object({ reason: z.string().trim().min(1).max(4096), expected_version: z.number().int().positive().nullish() }).strict()
+        .safeParse(readableJson(bytes))
+      if (!input.success) return invalidFields(request, input.error)
+      const state = archiveState(id)
+      if (input.data.expected_version != null && input.data.expected_version !== state.version) return revisionConflict(request)
+      if (archive === (state.archived_at !== null)) return failure(request, 409, 'INVALID_STATE', 'Trạng thái lưu trữ đã thay đổi.')
+      if (archive && requests.some((item) => item.artifact_id === id
+        && ['DRAFT', 'PENDING_APPROVAL', 'PARTIALLY_APPROVED', 'APPROVED'].includes(item.status)
+        && !approvals.some((approval) => approval.request_id === item.id && approval.revision === item.revision && approval.status === 'CONSUMED'))) {
+        return failure(request, 409, 'ARTIFACT_IN_USE', 'APK có yêu cầu chưa kết thúc.')
+      }
+      const updated = { archived_at: archive ? now() : null, archived_by: archive ? user.id : null,
+        archive_reason: archive ? input.data.reason : null, version: state.version + 1 }
+      archiveStates.set(id, updated)
+      return HttpResponse.json({ ...artifact, ...updated }, { headers: responseHeaders(request) })
+    })
+  })
 }
 
 function uploadArtifact(request: Request) {

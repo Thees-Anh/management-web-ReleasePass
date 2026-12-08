@@ -6,7 +6,7 @@ export function uploadTransport(onProgress: (percent: number) => void) {
     xhr.responseType = 'arraybuffer'
     new Headers(init.headers).forEach((value, name) => xhr.setRequestHeader(name, value))
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.min(100, Math.round(event.loaded / event.total * 100)))
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(100, Math.round(event.loaded / event.total * 100)))
     }
     xhr.onload = () => {
       const headers = new Headers()

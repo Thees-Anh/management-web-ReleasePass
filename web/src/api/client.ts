@@ -30,6 +30,7 @@ export class ApiError extends Error {
     readonly fieldErrors: readonly ApiFieldError[] = [],
     readonly correlationId: string | null = null,
     readonly retryAfter: number | null = null,
+    readonly details: unknown = undefined,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -66,6 +67,7 @@ async function responseError(response: Response): Promise<ApiError> {
       ? envelope.field_errors.filter(isFieldError) : [],
     response.headers.get('X-Correlation-ID'),
     retryAfterSeconds(response.headers.get('Retry-After')),
+    'details' in envelope ? envelope.details : undefined,
   )
 }
 

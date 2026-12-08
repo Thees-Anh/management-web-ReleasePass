@@ -1,3 +1,4 @@
+import type { components } from '@/types/generated/api'
 import { apiJson } from '@/api/client'
 import { mutationOptions, type MutationIntent } from '@/api/idempotency'
 import { uploadTransport } from '@/api/upload-transport'
@@ -7,10 +8,19 @@ import type { Artifact } from '@/types/phase-two'
 export type RequestAction = 'submit' | 'withdraw' | 'resubmit'
 
 export const developerApi = {
+  requests: (projectId: string, status: string, q: string, offset: number, limit: number, signal: AbortSignal) => {
+    const filters = new URLSearchParams({ project_id: projectId, offset: String(offset), limit: String(limit) })
+    if (status) filters.set('status', status)
+    if (q) filters.set('q', q)
+    return apiJson<components['schemas']['ReleasePage']>('/v2/release-requests?' + filters, { signal })
+  },
   upload: (projectId: string, intent: MutationIntent, onProgress: (percent: number) => void) =>
     apiJson<Artifact>(`/artifacts?${new URLSearchParams({ project_id: projectId })}`, {
       method: 'POST', ...mutationOptions(intent), transport: uploadTransport(onProgress),
     }),
+  archive: (id: string, archived: boolean, intent: MutationIntent) =>
+    apiJson<components['schemas']['ArtifactArchiveView']>(`/artifacts/${encodeURIComponent(id)}/${archived ? 'restore' : 'archive'}`,
+      { method: 'POST', ...mutationOptions(intent) }),
   create: (intent: MutationIntent) =>
     apiJson<ReleaseRequest>('/release-requests', { method: 'POST', ...mutationOptions(intent) }),
   update: (id: string, intent: MutationIntent) =>

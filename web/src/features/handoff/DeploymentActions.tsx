@@ -115,7 +115,7 @@ function PrepareForm({ user, projectId, device, onPrepared }: {
   }}</QueryView>
 }
 
-function DeploymentDetail({ id, user, projectId, deviceId }: { id: string; user: Me; projectId: string; deviceId: string }) {
+export function DeploymentDetail({ id, user, projectId, deviceId }: { id: string; user: Me; projectId: string; deviceId: string }) {
   const client = useQueryClient()
   const { maintenance } = useSession()
   const [markOpen, setMarkOpen] = useState(false)

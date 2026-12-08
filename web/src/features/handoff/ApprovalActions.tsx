@@ -1,6 +1,7 @@
 import { refreshOnFreeze, useReleaseControl } from '@/features/extended/release-queries'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { ApiError } from '@/api/client'
 import { handoffApi } from '@/api/endpoints/handoff'
 import { createJsonMutationIntent } from '@/api/idempotency'
 import { canCancelApproval, canEmergencyRevoke, canReject, canSign } from '@/auth/permissions'
@@ -18,6 +19,7 @@ export function ApprovalActions({ request, user, approvals, onPolling, roundInva
 }) {
   const { maintenance } = useSession()
   const client = useQueryClient()
+  const [conflict, setConflict] = useState<ApiError>()
   const [handoff, setHandoff] = useState<{ kind: HandoffKind; id: string }>()
   const [reasonDialog, showDialog] = useState<{ kind: 'reject' | 'emergency'; id: string }>()
   const frozen = useReleaseControl(request.project_id).data?.frozen === true
@@ -35,7 +37,14 @@ export function ApprovalActions({ request, user, approvals, onPolling, roundInva
     client.setQueryData(['release-request', request.id], updated)
     showDialog(undefined)
     refresh()
-  }, (error) => { refresh(); refreshOnFreeze(error, client, request.project_id) })
+  }, (error) => {
+    if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
+      showDialog(undefined)
+      setConflict(error)
+    }
+    refresh()
+    refreshOnFreeze(error, client, request.project_id)
+  })
   const emergency = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => handoffApi.revoke(id, reason),
     retry: false,
@@ -49,10 +58,15 @@ export function ApprovalActions({ request, user, approvals, onPolling, roundInva
   }
 
   return <>
+    {conflict && <div className="panel space-y-2">
+      <ErrorBanner error={conflict} />
+      <p>Kiểm tra lại yêu cầu trước khi từ chối.</p>
+      <button type="button" className="read-button" onClick={() => setConflict(undefined)}>Đã xem</button>
+    </div>}
     {(assigned || approvalList.length > 0) && <section className="panel space-y-3" aria-label="Thao tác duyệt">
       {assigned && <div className="flex flex-wrap gap-2">
-        {sign && <button className="read-button" type="button" disabled={frozen} onClick={() => openHandoff('sign', request.id)}>Ký duyệt trên app</button>}
-        <button className="read-button" type="button" disabled={!!maintenance}
+        {sign && <button className="read-button" type="button" disabled={frozen || !!conflict} onClick={() => openHandoff('sign', request.id)}>Xem và ký duyệt</button>}
+        <button className="read-button" type="button" disabled={!!maintenance || !!conflict}
           onClick={() => showDialog({ kind: 'reject', id: request.id })}>Từ chối</button>
       </div>}
       {approvalList.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2">

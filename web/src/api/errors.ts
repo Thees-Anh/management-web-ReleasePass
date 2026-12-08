@@ -34,12 +34,18 @@ const guidance = {
   COMPARISON_STALE: ['Kết quả so sánh APK đã thay đổi.', 'Tải lại và xem bản so sánh mới.'],
   PHOTO_TOO_LARGE: ['Ảnh vượt giới hạn cho phép.', 'Dùng ảnh có dung lượng và kích thước phù hợp.'],
   CARD_UPGRADE_REQUIRED: ['Thẻ cần được nâng cấp.', 'Liên hệ quản trị viên thẻ.'],
+  APK_UNSIGNED: ['APK chưa được ký.', 'Ký APK bằng chứng chỉ của dự án.'],
+  APK_TAMPERED: ['Chữ ký APK không khớp với nội dung tệp.', 'Dùng APK nguyên vẹn từ bản build đã ký.'],
+  APK_PACKAGE_MISMATCH: ['Package APK không khớp dự án.', 'Kiểm tra application ID của bản build.'],
+  APK_CERTIFICATE_MISMATCH: ['Chứng chỉ ký APK không khớp dự án.', 'Ký lại bằng chứng chỉ của dự án.'],
+  APK_DUPLICATE: ['APK đã có trong kho.', 'Mở APK hiện có để tiếp tục.'],
+  ARTIFACT_DUPLICATE: ['APK đã có trong kho.', 'Mở APK hiện có để tiếp tục.'],
   APK_TOO_LARGE: ['APK vượt giới hạn 100 MiB.', 'Chọn tệp nhỏ hơn.'],
   APK_POLICY_MISMATCH: ['APK không khớp chính sách dự án.', 'Kiểm tra package và chứng chỉ ký.'],
   INVALID_STATE: ['Trạng thái hiện tại không cho phép thao tác.', 'Tải lại dữ liệu.'],
   NOT_FOUND: ['Không tìm thấy dữ liệu yêu cầu.', 'Kiểm tra đường dẫn hoặc tải lại danh sách.'],
   HTTP_ERROR: ['Yêu cầu không thành công.', 'Kiểm tra lại và thử sau.'],
-} satisfies Record<ApiErrorCode, [message: string, action: string]>
+} satisfies Record<ApiErrorCode, [message: string, action: string]> & Record<string, [message: string, action: string]>
 
 export function getErrorGuidance(code: string) {
   const [message, action] = Object.hasOwn(guidance, code)

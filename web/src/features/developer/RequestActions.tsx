@@ -76,12 +76,12 @@ export function RequestActions({ request, user, projectName, hasEffectiveApprova
     {editing && editable && <RequestEditor key={request.revision} projectId={request.project_id} projectName={projectName} user={user}
       initial={request} action={(intent) => developerApi.update(request.id, intent)} onSuccess={saved}
       onConflict={reconcile} onCancel={() => setEditing(false)} />}
-    <dialog ref={dialog} onClose={() => setConflict(undefined)} aria-labelledby="version-conflict-heading"
+    <dialog ref={dialog} onCancel={(event) => { if (refreshing) event.preventDefault() }} onClose={() => setConflict(undefined)} aria-labelledby="version-conflict-heading"
       className="m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-white p-6 backdrop:bg-slate-950/50">
       <h2 id="version-conflict-heading" className="text-lg font-semibold">Dữ liệu đã thay đổi</h2>
       <p>Yêu cầu đang được tải lại. Kiểm tra bản mới trước khi thao tác tiếp.</p>
       {conflict && <ErrorBanner error={conflict} />}
-      <form method="dialog"><button className="read-button">Đóng</button></form>
+      <form method="dialog"><button className="read-button" disabled={refreshing}>Đóng</button></form>
     </dialog>
   </>
 }
