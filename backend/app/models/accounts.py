@@ -14,8 +14,6 @@ def new_id() -> str:
 class Role(StrEnum):
     DEVELOPER = "DEVELOPER"
     APPROVER = "APPROVER"
-    OPERATOR = "OPERATOR"
-    AUDITOR = "AUDITOR"
 
 
 class User(Base):

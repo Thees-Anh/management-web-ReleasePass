@@ -143,7 +143,7 @@ Chỉ sửa backend/tests, tools/, docs/.
 
 1. Viết lại tests/test_acceptance.py theo 6 kịch bản backend của WEB_ARCHITECTURE_3_ROLES mục 6 (1–6), chạy end-to-end qua HTTP với card_sim/runner_sim logic ở mức test (không import tools vào app). Gồm: hai dự án hai role, dev bị 403 khi gọi trực tiếp, approver ký rồi prepare/run tới SUCCEEDED, requester kiêm approver bị chặn, admin thuần bị chặn ký/cài, quota nhận riêng + đổi PIN giữ dữ liệu, revoke/freeze/quorum/hết hạn/đổi APK/replay/phiên hết hạn/409 revision/UNKNOWN.
 2. Test đồng thời còn pass: commit vs freeze, hai commit cùng approval, hai lần ký cùng counter, hai lần chi hạn mức khi số dư 1.
-3. tools/card_sim, tools/runner_sim: chạy được trọn luồng với seed mới (appr1 ký + prepare + run). Cập nhật README trong tools nếu có.
+3. tools/card_sim, tools/runner_sim: chạy được trọn luồng với seed mới (appr1 ký + prepare + run). Đổi cờ `--operator-user` của runner_sim thành `--approver-user` (giữ `--operator-user` làm alias ẩn), đổi tên biến `operator*` trong scripts/e2e_happy_path.py và backend/tests/test_approvals.py thành `approver*`/`deployer*`. Cập nhật README gốc, backend/README.md và README trong tools.
 4. Rà soát: grep không còn OPERATOR/AUDITOR trong backend/app, tools/ (trừ migration 0013 và test migration).
 5. docs/PROGRESS.md: bảng kịch bản → test tương ứng → kết quả.
 

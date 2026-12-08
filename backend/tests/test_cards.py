@@ -22,7 +22,7 @@ def test_card_enrollment_access_archive_and_pin(database: tuple[Settings, Engine
                 ("admin", True),
                 ("admin2", True),
                 ("approver", False),
-                ("auditor", False),
+                ("other_approver", False),
             )
         }
         db.add_all([project, *users.values()])
@@ -30,7 +30,9 @@ def test_card_enrollment_access_archive_and_pin(database: tuple[Settings, Engine
         db.add_all(
             [
                 Membership(project_id=project.id, user_id=users["approver"].id, role=Role.APPROVER),
-                Membership(project_id=project.id, user_id=users["auditor"].id, role=Role.AUDITOR),
+                Membership(
+                    project_id=project.id, user_id=users["other_approver"].id, role=Role.APPROVER
+                ),
             ]
         )
     with TestClient(create_app(settings)) as client:
@@ -75,8 +77,8 @@ def test_card_enrollment_access_archive_and_pin(database: tuple[Settings, Engine
         assert response.status_code == 200, response.text
         card_id = response.json()["id"]
         card_path = f"/cards/{card_id}"
-        assert client.get(card_path, headers=auth["auditor"]).status_code == 403
-        assert client.get("/cards", headers=auth["auditor"]).json() == []
+        assert client.get(card_path, headers=auth["other_approver"]).status_code == 403
+        assert client.get("/cards", headers=auth["other_approver"]).json() == []
         owner = {**auth["approver"], "Idempotency-Key": "test-card-event"}
         descriptor_hash = bytes.fromhex("10" * 32)
         receipt = {

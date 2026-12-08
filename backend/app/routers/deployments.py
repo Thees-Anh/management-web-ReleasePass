@@ -80,9 +80,10 @@ def runner_job(db: Database, runner: Runner, deployment_id: str) -> tuple[Deploy
 
 
 def check_preparer(db: Database, user: User, job: Deployment, project_id: str) -> None:
-    require_project_role(db, user, project_id, Role.OPERATOR)
+    # BE2: move to policy module
+    require_project_role(db, user, project_id, Role.APPROVER)
     if job.prepared_by != user.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Operator did not prepare this deployment.")
+        raise ApiError(403, ErrorCode.FORBIDDEN, "Approver did not prepare this deployment.")
 
 
 @router.post("/deployments/prepare", response_model=DeploymentView)
@@ -131,14 +132,16 @@ def prepare_job(
     approval: Approval | None = None,
     group: ApprovalGroup | None = None,
 ) -> Response:
-    require_project_role(db, user, release.project_id, Role.OPERATOR)
+    # BE2: move to policy module
+    require_project_role(db, user, release.project_id, Role.APPROVER)
 
     def operation() -> Response:
         project_or_404(db, release.project_id, lock=True)
         db.refresh(release, with_for_update=True)
         require_unfrozen(db, release.project_id)
         require_reconciled(db)
-        require_project_role(db, user, release.project_id, Role.OPERATOR)
+        # BE2: move to policy module
+        require_project_role(db, user, release.project_id, Role.APPROVER)
         device = row_or_404(db, Device, release.device_id, lock=True)
         if group is not None:
             db.refresh(group, with_for_update=True)

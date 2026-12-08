@@ -95,6 +95,11 @@ def test_project_permissions(client: TestClient, database: tuple[Settings, Engin
             require_project_role(db, user, project_id, Role.DEVELOPER)
         assert error.value.body.code.value == "FORBIDDEN"
     developer_id = client.get("/me", headers=developer).json()["id"]
+    for role in ("OPERATOR", "AUDITOR", "ADMIN"):
+        response = client.post(path, headers=admin, json={"user_id": developer_id, "role": role})
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert client.get(path, headers=admin).json() == []
     for role in ("DEVELOPER", "APPROVER"):
         response = client.post(path, headers=admin, json={"user_id": developer_id, "role": role})
         assert response.status_code == 200

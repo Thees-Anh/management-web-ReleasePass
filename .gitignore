@@ -39,3 +39,4 @@ Thumbs.db
 
 # Local tool caches (Codex sandbox)
 .cache/
+.pytest_cache*/

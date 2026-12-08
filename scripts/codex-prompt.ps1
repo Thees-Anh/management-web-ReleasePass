@@ -31,10 +31,16 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $logDir "$Name-$stamp.log"
 $last = Join-Path $logDir "$Name-$stamp-last.md"
 
-$prompt | codex exec -s workspace-write `
-    -c sandbox_workspace_write.network_access=true `
-    -c "sandbox_workspace_write.writable_roots=[`"$uvPython`"]" `
-    -C $root -o $last - *> $log
+$promptPath = Join-Path $logDir "$Name-$stamp-prompt.md"
+[IO.File]::WriteAllText($promptPath, $prompt, (New-Object Text.UTF8Encoding($false)))
+
+# Gọi qua cmd để stdin/stdout/stderr chuyển hướng thuần (PowerShell 5.1 biến stderr của exe thành lỗi).
+# Đường dẫn repo và uv python không có khoảng trắng nên không cần nháy bên trong lệnh.
+if ("$root$uvPython" -match '\s') { throw 'Đường dẫn chứa khoảng trắng, cần sửa cách gọi cmd.' }
+$ErrorActionPreference = 'Continue'
+$cmdLine = "codex exec -s workspace-write -c sandbox_workspace_write.network_access=true " +
+    "-c sandbox_workspace_write.writable_roots=['$uvPython'] -C $root -o $last - < $promptPath > $log 2>&1"
+cmd /c $cmdLine
 Write-Output "Exit: $LASTEXITCODE"
 Write-Output "Log: $log"
 Write-Output "Kết luận của Codex: $last"

@@ -19,6 +19,9 @@
 - B10 — Đã bổ sung kiểm tra xác thực toàn bộ route, chống dùng lại counter, giới hạn receipt, backup/restore và tài liệu Windows. Ruff, mypy, 30 test PostgreSQL 16, Alembic upgrade/check và export OpenAPI pass. Xem docs/ACCEPTANCE.md cho kết quả E2E và các ca còn mở.
 - Sửa sau review — Disable runner không còn khóa vĩnh viễn thiết bị có job STARTED/UNKNOWN và hủy job PREPARED của runner. Upload lại APK trùng hash không ghi đè tệp đang mở. Ruff, mypy, 31 test PostgreSQL 16 và export OpenAPI pass.
 
+- BE1 (3 vai trò) — Thu gọn membership còn DEVELOPER và APPROVER. Migration `0013_three_roles` gộp OPERATOR và ghi audit mã hóa khi xóa AUDITOR. Seed dev theo ROLE_SPEC_3 mục 9. Các guard triển khai kiểm tra APPROVER trong giai đoạn chờ BE2.
+- Kiểm tra BE1 — Ruff và mypy pass. Pytest 33/33 trên PostgreSQL `releasepass_test`, có kiểm thử upgrade/downgrade dữ liệu cũ, lỗi 422 và seed. Đã xuất lại OpenAPI.
+
 ## Web
 
 - Phase 0 — Hoàn thành nền tảng React 18, TypeScript strict, Vite, Tailwind và shadcn/ui. Cấu hình router, TanStack Query, form, MSW, test và proxy `/api`.

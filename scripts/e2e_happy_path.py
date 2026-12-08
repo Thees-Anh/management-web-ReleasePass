@@ -156,7 +156,7 @@ def main() -> None:
             },
         )
         approval = sign_challenge(client, challenge, confirm=False)
-        operator_token = login("op1")
+        operator_token = login("appr1")
         job = call(
             client,
             "POST",

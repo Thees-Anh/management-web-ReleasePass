@@ -22,7 +22,7 @@ Repo gồm backend FastAPI, web React và hai công cụ giả lập thẻ/runne
 
 ## Tính năng
 
-- **Tài khoản và phân quyền theo dự án:** Admin toàn hệ thống cùng bốn role trong từng dự án (`DEVELOPER`, `APPROVER`, `OPERATOR`, `AUDITOR`). Admin không mặc nhiên có quyền nghiệp vụ; người tạo yêu cầu không được tự duyệt.
+- **Tài khoản và phân quyền theo dự án:** Admin toàn hệ thống cùng hai role trong từng dự án (`DEVELOPER`, `APPROVER`; Approver vừa ký duyệt vừa triển khai). Admin không mặc nhiên có quyền nghiệp vụ; người tạo yêu cầu không được tự duyệt hay tự triển khai. Chi tiết: [docs/ROLE_SPEC_3.md](docs/ROLE_SPEC_3.md).
 - **Kho APK:** upload theo SHA-256, xác minh chữ ký toàn file v2/v3, kiểm tra package và certificate theo APK policy của dự án.
 - **Yêu cầu phát hành và rollback:** bản nháp, gửi duyệt, rút, từ chối, gửi lại; mọi thay đổi có `revision` chống ghi đè.
 - **Ký duyệt bằng thẻ:** challenge gắn với phiên đăng nhập, hết hạn sau 5 phút, chữ ký ECDSA trên descriptor chuẩn hóa kèm counter tăng dần.
@@ -157,8 +157,7 @@ Tài khoản mock dùng mật khẩu `releasepass-demo`. Xem [web/src/mocks/READ
 | `admin` | Admin, không có role dự án |
 | `dev1` | Developer ở P1 |
 | `appr1`, `appr2` | Approver ở P1 |
-| `op1` | Operator ở P1 |
-| `aud1` | Auditor ở P1 |
+| `dev_appr` | Developer và Approver ở P1 (kiểm chặn tự duyệt/tự triển khai) |
 | `multi1` | Developer ở P1, Approver ở P2 |
 | `admin_appr` | Admin và Approver ở P1 |
 
@@ -166,7 +165,7 @@ Admin cho môi trường thật được tạo bằng `uv run python -m app.cli 
 
 ## Chạy một luồng phát hành đầy đủ
 
-Luồng: Developer upload APK và tạo yêu cầu → Approver ký bằng thẻ → Operator chuẩn bị → runner cài và báo kết quả.
+Luồng: Developer upload APK và tạo yêu cầu → Approver ký bằng thẻ → Approver chuẩn bị → runner cài và báo kết quả.
 
 1. **Admin** cấu hình APK policy cho dự án (package và SHA-256 certificate), enroll thẻ cho Approver và cấp hạn mức ký.
 2. **Admin** lấy token cho runner bằng `rotate-token` (token của runner seed không được hiển thị), lưu vào một file riêng.
@@ -179,10 +178,10 @@ Luồng: Developer upload APK và tạo yêu cầu → Approver ký bằng thẻ
    uv run python ../tools/card_sim --user appr1 sign-request <request-id> <card-id>
    ```
 
-5. **Operator** chuẩn bị triển khai trên web, rồi chạy runner simulator:
+5. **Approver** chuẩn bị triển khai trên web, rồi chạy runner simulator:
 
    ```powershell
-   uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --operator-user op1
+   uv run python ../tools/runner_sim run <deployment-id> --runner-token-file <path> --operator-user appr1
    ```
 
    Thêm `--simulate failed`, `timeout` hoặc `tampered` để thử các ca lỗi.

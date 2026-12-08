@@ -61,7 +61,7 @@ def approval_setup(database: tuple[Settings, Engine], tmp_path: Path):
             ]
         )
         for operator in operators:
-            db.add(Membership(project_id=project.id, user_id=operator.id, role=Role.OPERATOR))
+            db.add(Membership(project_id=project.id, user_id=operator.id, role=Role.APPROVER))
         now = int(time())
         card = Card(
             owner_id=approver.id,
