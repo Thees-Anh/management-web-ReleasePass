@@ -50,3 +50,49 @@
 - Giao diện — Đổi theme sang sidebar tối, màu nhấn vàng đồng và nền kem theo mockup đã duyệt. Thêm font Be Vietnam Pro tự host qua @fontsource/be-vietnam-pro (OFL) để hiển thị đủ dấu tiếng Việt mà không gọi Google Fonts. Tổng quan có 4 chỉ số, biểu đồ lượt cài hoàn tất 7/30 ngày và donut trạng thái yêu cầu, tất cả tính từ API hiện có. Không thêm ô PIN hay ký trên web, bước ký vẫn là handoff sang app.
 - Kiểm tra giao diện — lint, typecheck và build pass. Vitest 66/66, Playwright mock 40/40 trên Microsoft Edge.
 - Việc còn mở — Nghiệm thu với applet, bridge, runner và Emulator thật, gồm archive trước lần ký 33, mất nguồn và đối soát sau restore.
+
+## 3 role — mốc xuất phát
+
+### Kết quả lệnh
+
+Chạy ngoài sandbox Codex ngày 08/12/2026, PostgreSQL 16 qua `docker compose` (cổng 5432), nhánh `three-roles`.
+
+| Phạm vi | Lệnh | Kết quả |
+| --- | --- | --- |
+| Backend | `uv sync` | Đạt (70 package) |
+| Backend | `uv run alembic upgrade head` | Đạt, revision `0012 (head)` |
+| Backend | `uv run ruff check .` | Đạt |
+| Backend | `uv run mypy app` | Đạt, 59 file |
+| Backend | `uv run pytest` | 31 passed, 1 warning (57,6 s) |
+| Web | `npm run lint` | Đạt |
+| Web | `npm run typecheck` | Đạt |
+| Web | `npm test` | 10 file, 66/66 passed |
+
+Ghi chú môi trường: trong sandbox `workspace-write` của Codex trên Windows, `uv` không đọc được Python 3.12 do uv quản lý tại `%APPDATA%\uv\python` (OS error 5) và không ghi được cache tại `%LOCALAPPDATA%\uv\cache`. Cache đặt tại `.cache/` trong repo (đã gitignore); Python vẫn cần chạy Codex với quyền đọc thư mục đó.
+
+### Tham chiếu vai trò cũ
+
+Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenAPI. Không có kết quả trong `tools/`.
+
+- `backend/app/cli.py:30`
+- `backend/app/cli.py:31`
+- `backend/app/models/accounts.py:17`
+- `backend/app/models/accounts.py:18`
+- `backend/app/routers/deployments.py:83`
+- `backend/app/routers/deployments.py:134`
+- `backend/app/routers/deployments.py:141`
+- `backend/migrations/versions/0002_accounts.py:51`
+- `backend/tests/test_approvals.py:64`
+- `backend/tests/test_cards.py:33`
+- `web/src/auth/permissions.ts:44`
+- `web/src/auth/permissions.ts:46`
+- `web/src/components/WorkspaceLayout.tsx:131`
+- `web/src/features/admin/ProjectsPage.tsx:15`
+- `web/src/features/dashboard/DashboardPage.tsx:84`
+- `web/src/features/handoff/DeploymentActions.tsx:31`
+- `web/src/mocks/admin-handlers.ts:10`
+- `web/src/mocks/handlers.ts:475`
+- `web/src/mocks/handlers.ts:634`
+- `web/src/mocks/seed.ts:26`
+- `web/src/mocks/seed.ts:27`
+- `web/src/types/generated/api.ts:2564`

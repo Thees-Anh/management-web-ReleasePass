@@ -11,6 +11,8 @@ Repo gồm hai phần, Codex luôn được chạy từ **thư mục gốc** nà
 
 Tài liệu nghiệp vụ gốc: `WEB_ARCHITECTURE.md` (không sửa, không xóa). Quyết định thiết kế bổ sung mà tài liệu không nói rõ ghi vào `docs/CONTRACT_DECISIONS.md`.
 
+**Đợt làm lại 3 vai trò (từ 12/2026):** mô hình quyền chuyển sang Admin / Developer / Approver (bỏ Operator, Auditor). Thứ tự ưu tiên khi mâu thuẫn: `docs/ROLE_SPEC_3.md` > `docs/WEB_ARCHITECTURE_3_ROLES.md` > `WEB_ARCHITECTURE.md` > các file AGENTS. Mọi nội dung trong AGENTS nhắc tới OPERATOR/AUDITOR, seed `op1`/`aud1` hoặc "web không gọi bridge" là của mô hình cũ, áp dụng theo `docs/ROLE_SPEC_3.md`. Prompt giao việc: `CODEX_PROMPTS_3_ROLES.md`.
+
 ## Hợp đồng API
 
 Không sửa `contracts/backend.openapi.json` bằng tay. Hợp đồng thay đổi → sửa backend → xuất lại bằng `uv run python -m app.export_openapi` (trong `backend/`) → cập nhật web (`npm run gen:api` trong `web/`).

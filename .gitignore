@@ -36,3 +36,6 @@ tools/runner_sim/.runner/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local tool caches (Codex sandbox)
+.cache/

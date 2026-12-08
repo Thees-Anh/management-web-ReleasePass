@@ -99,3 +99,15 @@ Các điểm sau tài liệu gốc không định nghĩa; dùng đúng như dư�
 - Xác thực API được kiểm tra trực tiếp trên các route đã đăng ký. OpenAPI mô tả Bearer và X-Runner-Token đồng thời cho commit. Route docs mặc định không phục vụ qua API; hợp đồng xuất thành file trong repo.
 - Backend theo dõi quyết định ký chưa archive để chặn lượt thứ 33. Counter acceptance có khóa theo thẻ và bản ghi duy nhất mỗi card/counter. Receipt tới muộn có thể dùng counter chưa chấp nhận, miễn lớn hơn counter lúc cấp challenge/ticket và ngưỡng khi nâng schema. Counter lớn nhất không lùi.
 - Backup đặt maintenance để chờ mutation đang chạy, lưu custom dump, APK theo hash và cấu hình không bí mật. Restore cùng Alembic revision/khóa audit thu hồi phiên đã backup, vô hiệu hóa lượt chưa dùng và bật cờ đối soát. Admin xác nhận có lý do sau khi đối chiếu counter và quota với thẻ. Chạy thử restore bằng -WhatIf trước khi nhập lại database.
+
+## 3 role
+
+| Mục | Quyết định | Tham chiếu |
+| --- | --- | --- |
+| 3.4 | Prepare yêu cầu Approver của dự án, khác requester (vi phạm trả 403 `SELF_DEPLOY_FORBIDDEN`). Approval/group còn hiệu lực, dự án không khóa phát hành và không có đối soát hạn mức đang treo. Người prepare có thể khác người ký. | [§ 3, luật 4](ROLE_SPEC_3.md#3-luật-chặn-bắt-buộc-backend-kiểm-kể-cả-gọi-http-trực-tiếp) |
+| 3.5 | Commit cần token của runner được bind với thiết bị và Bearer của đúng người prepare. Sai người trả 403 `PREPARER_MISMATCH`, mất role trả 403 `FORBIDDEN`. Người prepare phải còn active và commit kiểm lại mọi điều kiện của prepare. | [§ 3, luật 5](ROLE_SPEC_3.md#3-luật-chặn-bắt-buộc-backend-kiểm-kể-cả-gọi-http-trực-tiếp) |
+| 3.7 | Admin mở phiên sửa định danh/ảnh với challenge chứa hash nội dung mới. Chủ thẻ đã đăng nhập xác nhận PIN trong frame bridge để thẻ ký. Backend xác minh chữ ký trước khi áp dụng. Challenge gắn phiên chủ thẻ lúc hoàn tất, dùng một lần, TTL 10 phút. Mã nhân viên bất biến. | [§ 3.7](ROLE_SPEC_3.md#37-sửa-hồ-sơ-thẻ-có-đồng-ý-của-chủ-thẻ-qđ) |
+| 4 | Migration `0013_three_roles` chuyển `OPERATOR` thành `APPROVER` cùng dự án, bỏ qua nếu đã có membership đích. Xóa `AUDITOR` và ghi `membership.legacy_role_removed` cho từng dòng gồm user, project và role cũ. Giữ job `PREPARED`, áp dụng guard mới khi commit. Thay kiểu enum bằng kiểu chỉ có `DEVELOPER`, `APPROVER`. Downgrade chỉ khôi phục kiểu enum, ghi rõ giới hạn trong docstring migration. | [§ 4](ROLE_SPEC_3.md#4-chuyển-dữ-liệu-từ-mô-hình-4-role-qđ) |
+| 8 | Web nhúng iframe bridge tại `http://127.0.0.1:8766/frame/<flow>?op=<operation_id>&theme=releasepass`. URL chỉ dùng ID thao tác do backend cấp cùng flow và theme. PIN, token và APDU nhạy cảm ở bridge. Web kiểm origin chính xác cho `postMessage` v1 rồi đọc lại backend khi nhận `completed` hoặc `unknown`. Dev/test dùng frame MSW cùng giao thức, còn `card_sim` hoàn tất thao tác qua HTTP ở phía backend. Cần nhóm bridge xác nhận. | [§ 8](ROLE_SPEC_3.md#8-bridge-và-frame-pin-cục-bộ-qđ-cần-nhóm-bridge-xác-nhận) |
+
+## Câu hỏi mở

@@ -1,0 +1,40 @@
+# Chạy một prompt trong CODEX_PROMPTS_3_ROLES.md bằng `codex exec` với cấu hình sandbox phù hợp repo.
+# Dùng:  powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name BE1
+#        powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name FIX -PromptFile review-BE1.md
+param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [string]$PromptFile
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$logDir = Join-Path $root '.cache/codex'
+New-Item -ItemType Directory -Force $logDir, (Join-Path $root '.cache/uv'), (Join-Path $root '.cache/npm') | Out-Null
+
+if ($PromptFile) {
+    $prompt = Get-Content -Raw -Encoding UTF8 $PromptFile
+} else {
+    $lines = Get-Content -Encoding UTF8 (Join-Path $root 'CODEX_PROMPTS_3_ROLES.md')
+    $start = ($lines | Select-String -Pattern "^## $([regex]::Escape($Name)) " | Select-Object -First 1).LineNumber
+    if (-not $start) { throw "Không tìm thấy prompt '## $Name' trong CODEX_PROMPTS_3_ROLES.md" }
+    $body = @(); $fences = 0
+    foreach ($line in $lines[$start..($lines.Count - 1)]) {
+        if ($line -eq '```') { $fences++; if ($fences -eq 2) { break }; continue }
+        if ($fences -eq 1) { $body += $line }
+    }
+    $prompt = $body -join "`n"
+}
+
+$env:UV_CACHE_DIR = Join-Path $root '.cache/uv'
+$env:npm_config_cache = Join-Path $root '.cache/npm'
+$uvPython = (Join-Path $env:APPDATA 'uv/python') -replace '\\', '/'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$log = Join-Path $logDir "$Name-$stamp.log"
+$last = Join-Path $logDir "$Name-$stamp-last.md"
+
+$prompt | codex exec -s workspace-write `
+    -c sandbox_workspace_write.network_access=true `
+    -c "sandbox_workspace_write.writable_roots=[`"$uvPython`"]" `
+    -C $root -o $last - *> $log
+Write-Output "Exit: $LASTEXITCODE"
+Write-Output "Log: $log"
+Write-Output "Kết luận của Codex: $last"
