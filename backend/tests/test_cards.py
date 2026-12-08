@@ -78,7 +78,7 @@ def test_card_enrollment_access_archive_and_pin(database: tuple[Settings, Engine
         card_id = response.json()["id"]
         card_path = f"/cards/{card_id}"
         assert client.get(card_path, headers=auth["other_approver"]).status_code == 403
-        assert client.get("/cards", headers=auth["other_approver"]).json() == []
+        assert client.get("/cards", headers=auth["other_approver"]).status_code == 403
         owner = {**auth["approver"], "Idempotency-Key": "test-card-event"}
         descriptor_hash = bytes.fromhex("10" * 32)
         receipt = {

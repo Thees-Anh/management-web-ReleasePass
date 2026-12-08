@@ -11,6 +11,8 @@ from app.schemas.cards import CardView, ExpiryStatus
 from app.security.policy import hidden_resource, is_approver, require_card_access
 
 DAY = 86400
+KEY_WARNING_DAYS = 30
+PIN_WARNING_DAYS = 14
 
 
 def get_card(db: Session, user: User, card_id: str, *, owner_only: bool = False) -> Card:
@@ -36,8 +38,9 @@ def expiry_status(expires_at: int, warning_days: int, now: int) -> ExpiryStatus:
     return "VALID"
 
 
-def card_view(db: Session, card: Card) -> CardView:
-    key = get_key(db, card.id, card.key_version)
+def card_view(db: Session, card: Card, key: CardKey | None = None) -> CardView:
+    if key is None:
+        key = get_key(db, card.id, card.key_version)
     now = int(time())
     return CardView(
         id=card.id,
@@ -51,8 +54,8 @@ def card_view(db: Session, card: Card) -> CardView:
         fingerprint=key.fingerprint,
         key_validity_days=card.key_validity_days,
         pin_validity_days=card.pin_validity_days,
-        key_status=expiry_status(key.expires_at, 30, now),
-        pin_status=expiry_status(card.pin_expires_at, 14, now),
+        key_status=expiry_status(key.expires_at, KEY_WARNING_DAYS, now),
+        pin_status=expiry_status(card.pin_expires_at, PIN_WARNING_DAYS, now),
         key_expires_at=key.expires_at,
         pin_expires_at=card.pin_expires_at,
         pin_changed_at=card.pin_changed_at,

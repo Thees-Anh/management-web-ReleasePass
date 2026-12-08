@@ -1,11 +1,10 @@
 from hashlib import sha256
 from io import BytesIO
 from time import time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response
 from PIL import Image, UnidentifiedImageError
-from pydantic import StringConstraints
 from starlette.concurrency import run_in_threadpool
 
 from app.errors import ApiError, ErrorCode
@@ -14,9 +13,8 @@ from app.models.cards import Profile
 from app.routers.cards import profile_details
 from app.routers.deployments import settings_for
 from app.routers.inventory import Key, StreamKey, body_hash, check_version, json_response
-from app.schemas.accounts import Name
 from app.schemas.cards import ProfileView
-from app.schemas.inventory import ExpectedVersion
+from app.schemas.profile import PhotoType, ProfileFields, ProfileInput
 from app.security.crypto import decrypt, encrypt
 from app.security.tokens import Authenticated, Database
 from app.services.accounts import audit
@@ -25,15 +23,6 @@ from app.services.cards import get_card
 router = APIRouter()
 MAX_PHOTO_BYTES = 32 * 1024
 MAX_EDGE = 256
-PhotoType = Literal["image/jpeg", "image/png"]
-PhotoInput = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
-
-
-class ProfileInput(ExpectedVersion):
-    display_name: Name
-    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254)] | None
-    department: PhotoInput | None
-    job_title: PhotoInput | None
 
 
 def writable_profile(db: Database, user: User, expected_version: int) -> Profile:
@@ -50,6 +39,13 @@ def writable_profile(db: Database, user: User, expected_version: int) -> Profile
     return profile
 
 
+def apply_profile_fields(profile: Profile, fields: ProfileFields) -> None:
+    profile.display_name = fields.display_name
+    profile.department = fields.department
+    profile.email = fields.email
+    profile.job_title = fields.job_title
+
+
 @router.put("/me/profile", response_model=ProfileView)
 def sync_profile(
     db: Database,
@@ -62,10 +58,19 @@ def sync_profile(
 
     def operation() -> Response:
         profile = writable_profile(db, user, body.expected_version)
-        profile.display_name = body.display_name
-        profile.department = body.department
+        # ROLE_SPEC_3 §2 row 16: owners may only change contact email; identity fields go
+        # through an administrator profile change confirmed with the card PIN (§3.7).
+        if (body.display_name, body.department, body.job_title) != (
+            profile.display_name,
+            profile.department,
+            profile.job_title,
+        ):
+            raise ApiError(
+                403,
+                ErrorCode.FORBIDDEN,
+                "Identity fields are managed by an administrator with card consent.",
+            )
         profile.email = body.email
-        profile.job_title = body.job_title
         profile.profile_version += 1
         profile.synced_at = int(time())
         db.flush()

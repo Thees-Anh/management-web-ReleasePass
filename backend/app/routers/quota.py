@@ -3,11 +3,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import BigInteger, String, and_, case, or_, select
+from sqlalchemy import BigInteger, ColumnElement, String, and_, case, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app.errors import ApiError, ErrorCode
+from app.models.accounts import User
 from app.models.approvals import Challenge
-from app.models.cards import CardStatus
+from app.models.cards import CardStatus, Profile
 from app.models.quota import GrantStatus, QuotaControl, QuotaGrant, QuotaTransaction
 from app.models.releases import ReleaseRequest
 from app.routers.deployments import settings_for
@@ -18,6 +20,8 @@ from app.schemas.quota import (
     ClaimInput,
     ConfirmReconciliation,
     GrantInput,
+    GrantListItem,
+    GrantListPage,
     GrantReceipt,
     GrantView,
     LedgerFilters,
@@ -62,6 +66,97 @@ def me_quota(db: Database, identity: Authenticated) -> QuotaView:
 @router.get("/cards/{card_id}/quota")
 def card_quota(db: Database, identity: Authenticated, card_id: str) -> QuotaView:
     return quota_view(db, get_card(db, identity.user, card_id))
+
+
+def effective_grant_state(now: int) -> ColumnElement[str]:
+    return case(
+        (
+            and_(
+                QuotaGrant.status == GrantStatus.PENDING_ACCEPTANCE,
+                QuotaGrant.claim_expires_at <= now,
+            ),
+            GrantStatus.EXPIRED.value,
+        ),
+        (
+            and_(
+                QuotaGrant.status == GrantStatus.CLAIMING,
+                QuotaGrant.ticket["expires_at"].astext.cast(BigInteger) <= now,
+            ),
+            GrantStatus.PENDING_RECONCILIATION.value,
+        ),
+        else_=QuotaGrant.status.cast(String),
+    )
+
+
+def grant_list(
+    db: Database,
+    status: GrantStatus | None,
+    *,
+    owner_id: str | None = None,
+    card_id: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[list[GrantListItem], int]:
+    creator = aliased(User)
+    state = effective_grant_state(int(time()))
+    statement = (
+        select(
+            QuotaGrant,
+            User.username,
+            func.coalesce(Profile.display_name, User.username),
+            creator.username,
+            state,
+        )
+        .join(User, User.id == QuotaGrant.owner_id)
+        .outerjoin(Profile, Profile.user_id == User.id)
+        .join(creator, creator.id == QuotaGrant.granted_by)
+    )
+    if owner_id is not None:
+        statement = statement.where(QuotaGrant.owner_id == owner_id)
+    if card_id is not None:
+        statement = statement.where(QuotaGrant.card_id == card_id)
+    if status is not None:
+        statement = statement.where(state == status.value)
+    total = db.scalar(select(func.count()).select_from(statement.subquery())) if limit else 0
+    rows = db.execute(
+        statement.order_by(QuotaGrant.created_at.desc(), QuotaGrant.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    items = [
+        GrantListItem(
+            **GrantView.model_validate(grant).model_dump(exclude={"status"}),
+            status=GrantStatus(effective_status),
+            owner_username=username,
+            owner_display_name=display_name,
+            granted_by_username=creator_username,
+        )
+        for grant, username, display_name, creator_username, effective_status in rows
+    ]
+    return items, total or 0
+
+
+@router.get("/quota-grants")
+def admin_grants(
+    db: Database,
+    admin: ManageQuota,
+    status: GrantStatus | None = None,
+    card_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> GrantListPage:
+    items, total = grant_list(db, status, card_id=card_id, limit=limit, offset=offset)
+    return GrantListPage(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/me/quota-grants")
+def me_grants(
+    db: Database,
+    identity: Authenticated,
+    status: GrantStatus | None = None,
+) -> list[GrantListItem]:
+    items, _ = grant_list(db, status, owner_id=identity.user.id)
+    return items
 
 
 @router.post("/cards/{card_id}/quota-grants", response_model=GrantView)
@@ -121,25 +216,7 @@ def list_grants(
     get_card(db, identity.user, card_id)
     query = select(QuotaGrant).where(QuotaGrant.card_id == card_id)
     if status is not None:
-        now = int(time())
-        state = case(
-            (
-                and_(
-                    QuotaGrant.status == GrantStatus.PENDING_ACCEPTANCE,
-                    QuotaGrant.claim_expires_at <= now,
-                ),
-                GrantStatus.EXPIRED.value,
-            ),
-            (
-                and_(
-                    QuotaGrant.status == GrantStatus.CLAIMING,
-                    QuotaGrant.ticket["expires_at"].astext.cast(BigInteger) <= now,
-                ),
-                GrantStatus.PENDING_RECONCILIATION.value,
-            ),
-            else_=QuotaGrant.status.cast(String),
-        )
-        query = query.where(state == status.value)
+        query = query.where(effective_grant_state(int(time())) == status.value)
     if cursor is not None:
         previous = db.scalar(query.where(QuotaGrant.id == str(cursor)))
         if previous is None:

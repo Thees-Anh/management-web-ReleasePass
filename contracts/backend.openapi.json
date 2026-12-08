@@ -2352,6 +2352,60 @@
         }
       }
     },
+    "/projects/{project_id}/work-summary": {
+      "get": {
+        "summary": "Project Work Summary",
+        "operationId": "project_work_summary_projects__project_id__work_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectWorkSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/release-requests/{request_id}": {
       "get": {
         "summary": "Release Details",
@@ -3030,16 +3084,56 @@
       "get": {
         "summary": "List Cards",
         "operationId": "list_cards_cards_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "owner_query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Query"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CardStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CardView"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardRegistryItem"
+                  },
                   "title": "Response List Cards Cards Get"
                 }
               }
@@ -3065,12 +3159,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/cards/key-notices": {
@@ -6171,6 +6260,171 @@
         }
       }
     },
+    "/quota-grants": {
+      "get": {
+        "summary": "Admin Grants",
+        "operationId": "admin_grants_quota_grants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GrantStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantListPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/quota-grants": {
+      "get": {
+        "summary": "Me Grants",
+        "operationId": "me_grants_me_quota_grants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GrantStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrantListItem"
+                  },
+                  "title": "Response Me Grants Me Quota Grants Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cards/{card_id}/quota-grants": {
       "post": {
         "summary": "Create Grant",
@@ -7455,6 +7709,220 @@
           }
         }
       }
+    },
+    "/cards/{card_id}/profile-changes": {
+      "post": {
+        "summary": "Create Profile Change",
+        "operationId": "create_profile_change_cards__card_id__profile_changes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChangeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile-changes/{change_id}": {
+      "get": {
+        "summary": "Read Profile Change",
+        "operationId": "read_profile_change_profile_changes__change_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile-changes/{change_id}/complete": {
+      "post": {
+        "summary": "Complete Profile Change",
+        "operationId": "complete_profile_change_profile_changes__change_id__complete_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignedCounter"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileChangeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8229,6 +8697,140 @@
         ],
         "title": "CardKeyView"
       },
+      "CardRegistryItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "title": "Owner Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CardStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked Reason"
+          },
+          "revocation_synced_to_card_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revocation Synced To Card At"
+          },
+          "key_version": {
+            "type": "integer",
+            "title": "Key Version"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Fingerprint"
+          },
+          "key_validity_days": {
+            "type": "integer",
+            "title": "Key Validity Days"
+          },
+          "pin_validity_days": {
+            "type": "integer",
+            "title": "Pin Validity Days"
+          },
+          "key_status": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "EXPIRING",
+              "EXPIRED"
+            ],
+            "title": "Key Status"
+          },
+          "pin_status": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "EXPIRING",
+              "EXPIRED"
+            ],
+            "title": "Pin Status"
+          },
+          "key_expires_at": {
+            "type": "integer",
+            "title": "Key Expires At"
+          },
+          "pin_expires_at": {
+            "type": "integer",
+            "title": "Pin Expires At"
+          },
+          "pin_changed_at": {
+            "type": "integer",
+            "title": "Pin Changed At"
+          },
+          "last_sign_counter": {
+            "type": "string",
+            "title": "Last Sign Counter"
+          },
+          "owner_username": {
+            "type": "string",
+            "title": "Owner Username"
+          },
+          "owner_display_name": {
+            "type": "string",
+            "title": "Owner Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "owner_id",
+          "status",
+          "version",
+          "revoked_at",
+          "revoked_reason",
+          "revocation_synced_to_card_at",
+          "key_version",
+          "fingerprint",
+          "key_validity_days",
+          "pin_validity_days",
+          "key_status",
+          "pin_status",
+          "key_expires_at",
+          "pin_expires_at",
+          "pin_changed_at",
+          "last_sign_counter",
+          "owner_username",
+          "owner_display_name"
+        ],
+        "title": "CardRegistryItem"
+      },
       "CardStatus": {
         "type": "string",
         "enum": [
@@ -8360,6 +8962,24 @@
           "last_sign_counter"
         ],
         "title": "CardView"
+      },
+      "CardWarningCounts": {
+        "properties": {
+          "key": {
+            "type": "integer",
+            "title": "Key"
+          },
+          "pin": {
+            "type": "integer",
+            "title": "Pin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "pin"
+        ],
+        "title": "CardWarningCounts"
       },
       "ChallengeInput": {
         "properties": {
@@ -8944,6 +9564,24 @@
           "reason"
         ],
         "title": "DeploymentView"
+      },
+      "DeploymentWorkCounts": {
+        "properties": {
+          "started": {
+            "type": "integer",
+            "title": "Started"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started",
+          "unknown"
+        ],
+        "title": "DeploymentWorkCounts"
       },
       "Descriptor": {
         "properties": {
@@ -9685,6 +10323,134 @@
         ],
         "title": "GrantInput"
       },
+      "GrantListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "title": "Owner Id"
+          },
+          "granted_by": {
+            "type": "string",
+            "title": "Granted By"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "claim_expires_at": {
+            "type": "integer",
+            "title": "Claim Expires At"
+          },
+          "created_at": {
+            "type": "integer",
+            "title": "Created At"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GrantStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "owner_username": {
+            "type": "string",
+            "title": "Owner Username"
+          },
+          "owner_display_name": {
+            "type": "string",
+            "title": "Owner Display Name"
+          },
+          "granted_by_username": {
+            "type": "string",
+            "title": "Granted By Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "card_id",
+          "owner_id",
+          "granted_by",
+          "amount",
+          "reason",
+          "claim_expires_at",
+          "created_at",
+          "accepted_at",
+          "status",
+          "version",
+          "operation_id",
+          "owner_username",
+          "owner_display_name",
+          "granted_by_username"
+        ],
+        "title": "GrantListItem"
+      },
+      "GrantListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrantListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "GrantListPage"
+      },
       "GrantReceipt": {
         "properties": {
           "key_version": {
@@ -10390,6 +11156,227 @@
         ],
         "title": "PrepareInput"
       },
+      "ProfileChangeDescriptor": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "const": "releasepass.profile_change.v1",
+            "title": "Domain",
+            "default": "releasepass.profile_change.v1"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "key_version": {
+            "type": "integer",
+            "title": "Key Version"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Content Hash"
+          },
+          "nonce": {
+            "type": "string",
+            "title": "Nonce"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "owner_user_id": {
+            "type": "string",
+            "title": "Owner User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "key_version",
+          "content_hash",
+          "nonce",
+          "expires_at",
+          "owner_user_id"
+        ],
+        "title": "ProfileChangeDescriptor"
+      },
+      "ProfileChangeInput": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePhotoInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileChangeInput"
+      },
+      "ProfileChangeStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "COMPLETED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "title": "ProfileChangeStatus"
+      },
+      "ProfileChangeView": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePhotoDigest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Content Hash"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProfileChangeStatus"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "descriptor": {
+            "$ref": "#/components/schemas/ProfileChangeDescriptor"
+          },
+          "descriptor_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Descriptor Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields",
+          "photo",
+          "id",
+          "card_id",
+          "created_by",
+          "content_hash",
+          "status",
+          "expires_at",
+          "completed_at",
+          "descriptor",
+          "descriptor_hash"
+        ],
+        "title": "ProfileChangeView"
+      },
+      "ProfileFields": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "department",
+          "job_title"
+        ],
+        "title": "ProfileFields"
+      },
       "ProfileInput": {
         "properties": {
           "expected_version": {
@@ -10452,6 +11439,54 @@
           "job_title"
         ],
         "title": "ProfileInput"
+      },
+      "ProfilePhotoDigest": {
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content_type",
+          "sha256"
+        ],
+        "title": "ProfilePhotoDigest"
+      },
+      "ProfilePhotoInput": {
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type"
+          },
+          "data_base64": {
+            "type": "string",
+            "minLength": 1,
+            "contentEncoding": "base64",
+            "title": "Data Base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content_type",
+          "data_base64"
+        ],
+        "title": "ProfilePhotoInput"
       },
       "ProfileView": {
         "properties": {
@@ -10642,6 +11677,38 @@
           "id"
         ],
         "title": "ProjectView"
+      },
+      "ProjectWorkSummary": {
+        "properties": {
+          "assigned_to_me_pending": {
+            "type": "integer",
+            "title": "Assigned To Me Pending"
+          },
+          "my_requests_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RequestStatus"
+            },
+            "type": "object",
+            "title": "My Requests By Status"
+          },
+          "deployments": {
+            "$ref": "#/components/schemas/DeploymentWorkCounts"
+          },
+          "card_warnings": {
+            "$ref": "#/components/schemas/CardWarningCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assigned_to_me_pending",
+          "my_requests_by_status",
+          "deployments",
+          "card_warnings"
+        ],
+        "title": "ProjectWorkSummary"
       },
       "QuotaView": {
         "properties": {

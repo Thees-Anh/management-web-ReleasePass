@@ -2,6 +2,7 @@ from enum import StrEnum
 from typing import Literal
 
 from sqlalchemy import BigInteger, Enum, ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.accounts import new_id
@@ -92,6 +93,37 @@ class Profile(Base):
     photo_content_type: Mapped[Literal["image/jpeg", "image/png"] | None] = mapped_column(
         String(20)
     )
+
+
+class ProfileChangeStatus(StrEnum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    EXPIRED = "EXPIRED"
+    CANCELLED = "CANCELLED"
+
+
+class ProfileChange(Base):
+    __tablename__ = "profile_changes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    card_id: Mapped[str] = mapped_column(ForeignKey("cards.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    key_version: Mapped[int]
+    profile_version: Mapped[int]
+    fields: Mapped[dict[str, str | None] | None] = mapped_column(JSONB(none_as_null=True))
+    photo: Mapped[bytes | None]
+    photo_sha256: Mapped[str | None] = mapped_column(String(64))
+    photo_content_type: Mapped[Literal["image/jpeg", "image/png"] | None] = mapped_column(
+        String(20)
+    )
+    content_hash: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str] = mapped_column(String(64))
+    status: Mapped[ProfileChangeStatus] = mapped_column(
+        Enum(ProfileChangeStatus, name="profile_change_status")
+    )
+    expires_at: Mapped[int] = mapped_column(BigInteger)
+    completed_at: Mapped[int | None] = mapped_column(BigInteger)
+    completed_session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id"))
 
 
 class Receipt(Base):

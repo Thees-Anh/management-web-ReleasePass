@@ -3,21 +3,26 @@ from time import time
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import User
+from app.models.approvals import Approval
+from app.models.cards import Card, CardKey, CardStatus
 from app.models.inventory import Artifact
 from app.models.release_controls import GroupStatus
-from app.models.releases import Deployment, ReleaseAction, ReleaseRequest
+from app.models.releases import Deployment, DeploymentStatus, ReleaseAction, ReleaseRequest
 from app.models.releases import RequestStatus as Status
 from app.routers.accounts import project_or_404
 from app.routers.inventory import Key, body_hash, check_version, json_response
 from app.schemas.releases import (
+    CardWarningCounts,
+    DeploymentWorkCounts,
     Draft,
     DraftUpdate,
     DraftUpdateV2,
     DraftV2,
+    ProjectWorkSummary,
     Reject,
     ReleasePage,
     ReleaseView,
@@ -27,6 +32,7 @@ from app.schemas.releases import (
 )
 from app.security.policy import (
     Action,
+    has_capability,
     hidden_resource,
     require_approver,
     require_assigned_approver,
@@ -36,6 +42,7 @@ from app.security.policy import (
 )
 from app.security.tokens import Authenticated, Database
 from app.services.approvals import invalidate_round
+from app.services.cards import DAY, KEY_WARNING_DAYS, PIN_WARNING_DAYS
 from app.services.deployment_state import current_deployment
 from app.services.release_controls import (
     active_group,
@@ -125,12 +132,7 @@ def list_releases_v2(
     if status:
         statement = statement.where(ReleaseRequest.status.in_(status))
     if assigned_to_me:
-        statement = statement.where(
-            or_(
-                ReleaseRequest.approver_ids.contains([user.id]),
-                ReleaseRequest.approver_ids.is_(None) & (ReleaseRequest.approver_id == user.id),
-            )
-        )
+        statement = statement.where(assigned_to(user.id))
     if mine:
         statement = statement.where(ReleaseRequest.requester_id == user.id)
     if q:
@@ -148,6 +150,90 @@ def list_releases_v2(
         .offset(offset)
     )
     return ReleasePage(items=[release_view(db, row) for row in rows], total=total or 0)
+
+
+def assigned_to(user_id: str) -> ColumnElement[bool]:
+    return or_(
+        ReleaseRequest.approver_ids.contains([user_id]),
+        ReleaseRequest.approver_ids.is_(None) & (ReleaseRequest.approver_id == user_id),
+    )
+
+
+@router.get("/projects/{project_id}/work-summary")
+def project_work_summary(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+) -> ProjectWorkSummary:
+    user = identity.user
+    require_project_read(db, user, project_id)
+    project_or_404(db, project_id)
+    project_scope = ReleaseRequest.project_id == project_id
+    pending = 0
+    if has_capability(db, user, project_id, Action.REQUEST_REVIEW):
+        already_signed = (
+            select(Approval.id)
+            .where(
+                Approval.request_id == ReleaseRequest.id,
+                Approval.revision == ReleaseRequest.revision,
+                Approval.approver_id == user.id,
+            )
+            .exists()
+        )
+        pending = (
+            db.scalar(
+                select(func.count())
+                .select_from(ReleaseRequest)
+                .where(
+                    project_scope,
+                    assigned_to(user.id),
+                    ReleaseRequest.requester_id != user.id,
+                    ReleaseRequest.status.in_((Status.PENDING_APPROVAL, Status.PARTIALLY_APPROVED)),
+                    ReleaseRequest.approval_round_invalidated.is_(False),
+                    ~already_signed,
+                )
+            )
+            or 0
+        )
+    own_status_counts = {
+        status: count
+        for status, count in db.execute(
+            select(ReleaseRequest.status, func.count())
+            .where(project_scope, ReleaseRequest.requester_id == user.id)
+            .group_by(ReleaseRequest.status)
+        )
+    }
+    jobs = {
+        status: count
+        for status, count in db.execute(
+            select(Deployment.status, func.count())
+            .join(ReleaseRequest, ReleaseRequest.id == Deployment.request_id)
+            .where(
+                project_scope,
+                Deployment.status.in_((DeploymentStatus.STARTED, DeploymentStatus.UNKNOWN)),
+            )
+            .group_by(Deployment.status)
+        )
+    }
+    now = int(time())
+    key_warnings, pin_warnings = db.execute(
+        select(
+            func.count().filter(CardKey.expires_at <= now + KEY_WARNING_DAYS * DAY),
+            func.count().filter(Card.pin_expires_at <= now + PIN_WARNING_DAYS * DAY),
+        )
+        .select_from(Card)
+        .join(CardKey, (CardKey.card_id == Card.id) & (CardKey.key_version == Card.key_version))
+        .where(Card.owner_id == user.id, Card.status == CardStatus.ACTIVE)
+    ).one()
+    return ProjectWorkSummary(
+        assigned_to_me_pending=pending,
+        my_requests_by_status={status: own_status_counts.get(status, 0) for status in Status},
+        deployments=DeploymentWorkCounts(
+            started=jobs.get(DeploymentStatus.STARTED, 0),
+            unknown=jobs.get(DeploymentStatus.UNKNOWN, 0),
+        ),
+        card_warnings=CardWarningCounts(key=key_warnings, pin=pin_warnings),
+    )
 
 
 @router.get("/release-requests/{request_id}")

@@ -89,3 +89,20 @@ class ArtifactArchiveInput(Input):
 class ReleasePage(View):
     items: list[ReleaseView]
     total: int
+
+
+class DeploymentWorkCounts(View):
+    started: int
+    unknown: int
+
+
+class CardWarningCounts(View):
+    key: int
+    pin: int
+
+
+class ProjectWorkSummary(View):
+    assigned_to_me_pending: int
+    my_requests_by_status: dict[RequestStatus, int]
+    deployments: DeploymentWorkCounts
+    card_warnings: CardWarningCounts

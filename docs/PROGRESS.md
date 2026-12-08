@@ -111,3 +111,10 @@ Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenA
 - `GET /projects/{project_id}/artifacts` mặc định ẩn APK đã archive. `GET /v2/release-requests` hỗ trợ lọc và trả `{items,total}`. Tham số `status` của danh sách yêu cầu có thể lặp. `GET /deployments` lọc theo dự án, người prepare và trạng thái, kèm tên thiết bị, nhãn APK và username người prepare.
 - Ruff và mypy đạt. Đã xuất lại OpenAPI. Nhóm test HTTP tập trung đạt 12 ca, gồm 5 ca mới và 7 ca phân quyền archive.
 - Toàn bộ pytest trên PostgreSQL đạt 241 ca, 1 cảnh báo deprecation của Starlette TestClient (9 phút 24 giây). Lần chạy thành công dùng thư mục tạm trong repo và tắt cache pytest do Windows từ chối truy cập thư mục tạm mặc định.
+
+## BE4 — Registry thẻ, đồng ý sửa hồ sơ, hạn mức và công việc
+
+- Backend thêm bộ lọc và thông tin chủ thẻ cho registry Admin. Migration `0015` lưu phiên sửa hồ sơ và ảnh mã hóa. Chủ thẻ ký bằng phiên đăng nhập của mình. Backend áp dụng thay đổi, ghi counter và đóng phiên trong cùng giao dịch. Mã nhân viên được giữ nguyên.
+- Hai danh sách khoản cấp hạn mức áp dụng quyền Admin hoặc phạm vi chủ thẻ. Work-summary dùng `COUNT` trong PostgreSQL theo quyền đọc dự án và dữ liệu cá nhân của người gọi.
+- Ruff, mypy và xuất OpenAPI đạt. Toàn bộ pytest trên PostgreSQL đạt 245 ca trong 9 phút 39 giây, có 1 cảnh báo deprecation từ Starlette TestClient. Nhóm kiểm thử HTTP tập trung đạt 5 ca.
+- Bản vá lệnh `confirm-profile-change` trong `.cache/be4-card-sim.patch` đã qua Ruff, kiểm tra ký và gửi lại khi mất phản hồi, và xác nhận thành công qua FastAPI/PostgreSQL. Windows từ chối ghi `tools/card_sim/__main__.py`, nên bản vá chưa được áp dụng vào tệp chính.

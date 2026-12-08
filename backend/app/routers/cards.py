@@ -4,16 +4,18 @@ from time import time
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from starlette.responses import JSONResponse
 
 from app.errors import ApiError, ErrorCode
+from app.models.accounts import User
 from app.models.cards import Card, CardKey, CardStatus, Enrollment, Profile, Receipt
 from app.routers.inventory import Key, body_hash, check_version, json_response
 from app.schemas.accounts import Input
 from app.schemas.cards import (
     ArchiveInput,
     CardKeyView,
+    CardRegistryItem,
     CardView,
     EnrollmentInput,
     EnrollmentProof,
@@ -58,8 +60,37 @@ def visible_cards(db: Database, identity: Authenticated) -> list[CardView]:
 
 
 @router.get("/cards")
-def list_cards(db: Database, identity: Authenticated) -> list[CardView]:
-    return visible_cards(db, identity)
+def list_cards(
+    db: Database,
+    admin: ManageCards,
+    owner_query: Annotated[str | None, Query(max_length=128)] = None,
+    status: CardStatus | None = None,
+) -> list[CardRegistryItem]:
+    display_name = func.coalesce(Profile.display_name, User.username)
+    statement = (
+        select(Card, CardKey, User.username, display_name)
+        .join(CardKey, (CardKey.card_id == Card.id) & (CardKey.key_version == Card.key_version))
+        .join(User, User.id == Card.owner_id)
+        .outerjoin(Profile, Profile.user_id == User.id)
+        .order_by(Card.id)
+    )
+    if owner_query:
+        statement = statement.where(
+            or_(
+                User.username.icontains(owner_query, autoescape=True),
+                display_name.icontains(owner_query, autoescape=True),
+            )
+        )
+    if status is not None:
+        statement = statement.where(Card.status == status)
+    return [
+        CardRegistryItem(
+            **card_view(db, card, card_key).model_dump(),
+            owner_username=username,
+            owner_display_name=name,
+        )
+        for card, card_key, username, name in db.execute(statement)
+    ]
 
 
 @router.get("/cards/key-notices")
