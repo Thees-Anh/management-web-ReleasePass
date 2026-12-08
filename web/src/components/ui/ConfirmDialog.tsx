@@ -3,10 +3,12 @@ import { Field } from './Field'
 import { InlineFeedback } from './InlineFeedback'
 import { Modal } from './Modal'
 
-export function ConfirmDialog({ open, onClose, onConfirm, action, subject, consequence, reasonLabel, loading, error, disabled, variant = 'danger' }: {
+export function ConfirmDialog({ open, onClose, onConfirm, action, subject, consequence, reasonLabel, loading, error, disabled,
+  variant = 'danger', confirmLabel = action, reasonRequired, errorDetails }: {
   open: boolean; onClose: () => void; onConfirm: (reason: string) => void
   action: string; subject: string; consequence: string; reasonLabel?: string; loading?: boolean; error?: string
   disabled?: boolean; variant?: 'danger' | 'primary'
+  confirmLabel?: string; reasonRequired?: boolean; errorDetails?: React.ReactNode
 }) {
   function close() {
     if (loading) return
@@ -18,13 +20,14 @@ export function ConfirmDialog({ open, onClose, onConfirm, action, subject, conse
       event.preventDefault()
       if (!loading && !disabled) onConfirm(String(new FormData(event.currentTarget).get('reason') ?? '').trim())
     }}>
-      {reasonLabel && <Field label={reasonLabel} description="Không bắt buộc">
+      {reasonLabel && <Field label={reasonLabel} description={reasonRequired ? undefined : 'Không bắt buộc'}>
         {(props) => <textarea {...props} className="read-select py-2" name="reason" disabled={loading} />}
       </Field>}
       <InlineFeedback state="error">{error}</InlineFeedback>
+      {errorDetails}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" data-initial-focus disabled={loading} onClick={close}>Hủy</Button>
-        <Button type="submit" variant={variant} loading={loading} disabled={disabled}>{action}</Button>
+        <Button type="submit" variant={variant} loading={loading} disabled={disabled}>{confirmLabel}</Button>
       </div>
     </form>
   </Modal>

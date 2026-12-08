@@ -8,6 +8,7 @@ import { hasProjectCapability, isAssignedApprover } from '@/auth/permissions'
 import { evidenceHandlers } from './evidence-handlers'
 import { quotaHandlers, simulateGrant } from './quota-handlers'
 import { extendedHandlers } from './extended-handlers'
+import { bridgeHandlers, mockCardDisplayName } from './bridge-handlers'
 import { adminHandlers, apkPolicies, cardDetailHandler, checkPassword, storePassword } from './admin-handlers'
 import { authenticated, canRead, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions, token } from './http'
 import type { ApprovalRecord } from '@/types/phase-two'
@@ -25,6 +26,7 @@ const attempts = new Map<string, number[]>()
 export const handlers = [
   ...maintenanceHandlers,
   ...adminHandlers,
+  ...bridgeHandlers,
   ...extendedHandlers,
   ...quotaHandlers,
   ...evidenceHandlers,
@@ -214,8 +216,8 @@ export const handlers = [
     const ownerQuery = params.get('owner_query')?.toLowerCase() ?? ''
     const items = cards.filter((card) => (user.is_admin || card.owner_id === user.id) && (!status || card.status === status)).map((card) => {
       const name = accounts.find((account) => account.id === card.owner_id)?.username ?? card.owner_id
-      return { ...card, owner_username: name, owner_display_name: name }
-    }).filter((card) => card.owner_username.toLowerCase().includes(ownerQuery))
+      return { ...card, owner_username: name, owner_display_name: mockCardDisplayName(card) }
+    }).filter((card) => [card.owner_username, card.owner_display_name].some((name) => name.toLowerCase().includes(ownerQuery)))
     return HttpResponse.json(items, { headers: responseHeaders(request) })
   })),
   cardDetailHandler,

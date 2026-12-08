@@ -1,12 +1,35 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
+function mockBridge() {
+  return {
+    name: 'releasepass-mock-bridge',
+    configureServer(server: import('vite').ViteDevServer) {
+      const html = readFileSync(new URL('./src/mocks/bridge-frame.html', import.meta.url), 'utf8')
+      server.middlewares.use((request, response, next) => {
+        const pathname = request.url?.split('?')[0] ?? ''
+        if (!pathname.startsWith('/mock-bridge/frame/')) { next(); return }
+        if (!/^\/mock-bridge\/frame\/(connect|enroll|sign|revoke-approval|claim-quota|change-pin|profile-consent)$/.test(pathname)) {
+          response.writeHead(404).end()
+          return
+        }
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+        }).end(html)
+      })
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   define: ['mock', 'real'].includes(mode) ? { 'import.meta.env.VITE_API_MODE': JSON.stringify(mode) } : {},
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ...(mode === 'mock' ? [mockBridge()] : [])],
   assetsInclude: ['**/*.apk'],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { z } from 'zod'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/auth/session-context'
@@ -19,6 +19,7 @@ type Credentials = z.infer<typeof loginSchema>
 
 export function LoginPage() {
   const { signedIn, sessionError, maintenance, login } = useSession()
+  const returnToChange: unknown = useLocation().state?.profileChange
   const { register, setError, resetField, handleSubmit, formState: { errors, isSubmitting } } =
     useForm<Credentials>({ resolver: zodResolver(loginSchema) })
   const [failure, setFailure] = useState<unknown>(null)
@@ -53,7 +54,8 @@ export function LoginPage() {
     }
   }
 
-  if (signedIn) return <Navigate to="/dashboard" replace />
+  if (signedIn) return <Navigate to={typeof returnToChange === 'string'
+    ? '/my-profile?' + new URLSearchParams({ change: returnToChange }) : '/dashboard'} replace />
   const error = failure instanceof ApiError && failure.code === 'BACKUP_IN_PROGRESS' ? sessionError : failure ?? sessionError
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1fr_1fr]">

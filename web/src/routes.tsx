@@ -7,11 +7,13 @@ import { UsersPage } from '@/features/admin/UsersPage'
 import { ProjectsPage } from '@/features/admin/ProjectsPage'
 import { EnvironmentsPage } from '@/features/admin/EnvironmentsPage'
 import { CardsPage } from '@/features/admin/CardsPage'
+import { CardEnrollment } from '@/features/cards/CardEnrollment'
+import { ProfileConsentPage } from '@/features/cards/ProfileConsentPage'
 import { AuditPage } from '@/features/admin/AuditPage'
 import { InboxPage } from '@/features/handoff/InboxPage'
 import { lazy, Suspense, type ComponentType } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Navigate, Route, Routes, useOutletContext, useParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { projectsApi } from '@/api/endpoints/phase-one'
 import { canManageUsers, canReadProject, hasAnyProjectRole, hasProjectCapability, hasSystemCapability } from '@/auth/permissions'
@@ -36,8 +38,12 @@ const UiGallery = import.meta.env.DEV ? lazy(() => import('@/features/dev/UiGall
 
 function RequireSession() {
   const { signedIn, logout } = useSession()
+  const location = useLocation()
   const me = useMe()
-  if (!signedIn) return <Navigate to="/login" replace />
+  if (!signedIn) {
+    const profileChange = location.pathname === '/my-profile' ? new URLSearchParams(location.search).get('change') : null
+    return <Navigate to="/login" replace state={profileChange ? { profileChange } : undefined} />
+  }
   if (me.isError && (!me.data || !(me.error instanceof ApiError) || me.error.code !== 'BACKEND_UNAVAILABLE')) return <main className="mx-auto max-w-lg space-y-3 p-6">
     <ErrorBanner error={me.error} />
     <button type="button" className="min-h-11 rounded-lg border border-border px-3" onClick={() => void logout()}>Đăng xuất</button>
@@ -100,6 +106,12 @@ function PersonalCardRoute({ page: Page }: { page: ComponentType<Workspace> }) {
   return hasAnyProjectRole(context.user, 'APPROVER') ? <Page {...context} /> : <Forbidden />
 }
 
+function ProfileRoute({ user }: Workspace) {
+  const [search] = useSearchParams()
+  const change = search.get('change')
+  return change ? <ProfileConsentPage key={change} id={change} ownerId={user.id} /> : <ProfilePage />
+}
+
 function ControlRoute() {
   const { id } = useParams()
   const { user } = useOutletContext<Workspace>()
@@ -144,7 +156,7 @@ export function AppRoutes() {
       <Route path="/deployments" element={<DeploymentRoute />} />
       <Route path="/my-quota" element={<PersonalCardRoute page={QuotaRoute} />} />
       <Route path="/admin/quota-grants" element={<AdminPage page={QuotaGrantsPage} action="admin.quota" />} />
-      <Route path="/my-profile" element={<PersonalCardRoute page={ProfilePage} />} />
+      <Route path="/my-profile" element={<PersonalCardRoute page={ProfileRoute} />} />
       <Route path="/my-card" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} />} />} />
       <Route path="/my-card/pin" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} changePin />} />} />
       <Route path="/my-card/change-pin" element={<Navigate to="/my-card/pin" replace />} />
@@ -156,6 +168,7 @@ export function AppRoutes() {
       <Route path="/admin/projects" element={<AdminPage page={ProjectsPage} action="admin.projects" />} />
       <Route path="/admin/environments" element={<AdminPage page={EnvironmentsPage} action="admin.environments" />} />
       <Route path="/admin/cards" element={<AdminPage page={CardsPage} action="admin.cards" />} />
+      <Route path="/admin/cards/new" element={<AdminPage page={CardEnrollment} action="admin.cards" />} />
       <Route path="/admin/audit" element={<AdminPage page={AuditPage} action="admin.audit" />} />
       <Route path="/403" element={<Forbidden />} />
       <Route path="/admin/*" element={<AdminLanding />} />
