@@ -1,5 +1,12 @@
 # Điểm tích hợp ngoài hợp đồng OpenAPI
 
+## W-P03–W-P05 · Approver
+
+- `POST /api/mock-bridge/personal-operations` chỉ dùng trong MSW. Mock gắn thao tác với phiên và chủ thẻ. Bridge thật cần xác nhận cách cấp mã thao tác riêng cho Connect và đổi PIN. Web hiện dùng Card ID cho hai frame này và grant ID cho frame nhận hạn mức.
+- Frame có thể báo `reader_name`, `image_name`, `pin_retries_remaining`, `receipt_count` và `quota_balance` trên đúng phiên. Web hiển thị chưa xác định khi thiếu dữ liệu kết nối. Lưu trữ và ACK biên nhận cần được thực hiện trong bridge sau khi backend kiểm chứng. Mock hỗ trợ thao tác này trong frame Connect và web đọc lại kho lưu trữ.
+- Phiên sửa hồ sơ đến từ liên kết do Admin tạo. Hợp đồng hiện có đọc theo ID phiên, chưa có danh sách phiên đang chờ theo chủ thẻ.
+- Danh sách và chi tiết triển khai dùng API đã xuất. Kiểm chứng hiện có các điều kiện của `GET /release-requests/{id}/verification`; API chưa trả kết quả kiểm tra sức khỏe riêng theo runner. Chế độ thật chuyển ID sang ứng dụng ReleasePass để commit với runner đã liên kết. CTA trong mock nối với runner giả lập và giao diện đọc lại trạng thái job.
+
 Các API nghiệp vụ mà web gọi trong Phase 8 dùng kiểu sinh từ `contracts/backend.openapi.json`. Chạy `npm run gen:api` khi backend xuất hợp đồng mới.
 
 - `POST /api/mock/handoff/{kind}/{id}` chỉ hoạt động trong MSW dev mock. Nó giả lập phản hồi app cho ký, hủy duyệt, nhận grant và chạy triển khai. Chế độ backend thật hiển thị ID chuyển sang app hoặc simulator.

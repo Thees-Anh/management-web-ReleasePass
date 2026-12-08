@@ -11,6 +11,11 @@ export type BridgeEvent = {
   card_id?: string
   owner_user_id?: string
   error_code?: string
+  pin_retries_remaining?: number
+  receipt_count?: number
+  quota_balance?: string
+  image_name?: string
+  reader_name?: string
   card_state?: 'blank' | 'issued' | 'locked'
 }
 
@@ -70,8 +75,16 @@ function FrameSession({ flow, operationId, onStatus, reconcile, allowReconnect =
       window.clearTimeout(timeout)
       setOffline(false)
       finished = status === 'completed' || status === 'unknown' || status === 'cancelled' || status === 'failed'
+      const count = (value: unknown, max: number) =>
+        typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : undefined
       handlers.current.onStatus({
         status: status as BridgeStatus,
+        pin_retries_remaining: count(message.pin_retries_remaining, 3),
+        receipt_count: count(message.receipt_count, 32),
+        quota_balance: typeof message.quota_balance === 'string' && /^\d{1,20}$/.test(message.quota_balance)
+          ? message.quota_balance : undefined,
+        image_name: typeof message.image_name === 'string' ? message.image_name.split(/[\\/]/).at(-1) : undefined,
+        reader_name: typeof message.reader_name === 'string' ? message.reader_name : undefined,
         card_id: typeof card_id === 'string' ? card_id : undefined,
         owner_user_id: typeof owner_user_id === 'string' ? owner_user_id : undefined,
         error_code: typeof error_code === 'string' ? error_code : undefined,

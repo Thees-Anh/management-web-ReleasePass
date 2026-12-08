@@ -128,6 +128,14 @@ export const quotaHandlers = [
   })),
   http.get('/api/me/quota', ({ request }) => authenticated(request, (user) => quotaRead(request, user))),
   http.get('/api/cards/:id/quota', ({ request, params }) => authenticated(request, (user) => quotaRead(request, user, String(params.id)))),
+  http.get('/api/me/quota-grants', ({ request }) => authenticated(request, (user) => {
+    const status = new URL(request.url).searchParams.get('status')
+    return HttpResponse.json(grants.filter((grant) => grant.owner_id === user.id).map(expire)
+      .filter((grant) => !status || grant.status === status).map((grant) => ({
+        ...grant, owner_username: user.username, owner_display_name: user.username,
+        granted_by_username: accounts.find((account) => account.id === grant.granted_by)?.username ?? grant.granted_by,
+      })), { headers: responseHeaders(request) })
+  })),
   http.get('/api/me/quota-transactions', ({ request }) => authenticated(request, (user) =>
     page(request, ledger(request, transactions.filter((item) => item.owner_id === user.id))))),
   http.get('/api/cards/:id/quota-transactions', ({ request, params }) => authenticated(request, (user) => {
@@ -211,6 +219,8 @@ export async function simulateGrant(request: Request, user: Me, id: string) {
   }, 1500)
   return new HttpResponse(null, { status: 202, headers: responseHeaders(request) })
 }
+
+export const mockCardBalance = (cardId: string) => quotas.get(cardId)?.balance
 
 export function signQuotaError(request: Request, card: Card) {
   const quota = quotas.get(card.id)

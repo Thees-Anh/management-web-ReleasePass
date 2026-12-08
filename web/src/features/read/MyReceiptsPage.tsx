@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { readApi } from '@/api/endpoints/phase-two'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage } from '@/components/ReadUI'
 
-export function MyReceiptsPage() {
+export function MyReceiptsPage({ stored, pending }: { stored?: number; pending?: boolean } = {}) {
   const [limit, setLimit] = useState(10)
   const [offset, setOffset] = useState(0)
   const receipts = useQuery({
@@ -12,6 +12,10 @@ export function MyReceiptsPage() {
   })
   return <ReadPage title="Biên nhận đã lưu">
     <section className="panel space-y-4">
+      <p>Biên nhận đang lưu trên thẻ: {stored ?? '—'}/32</p>
+      {(pending || (stored !== undefined && stored > 0)) && <p role="status">Chờ đối soát</p>}
+      <p>Biên nhận trên thẻ được lưu trữ và xác nhận qua dịch vụ thẻ sau khi backend kiểm chứng.</p>
+      <button className="read-button" type="button" onClick={() => void receipts.refetch()}>Kiểm tra biên nhận đã lưu</button>
       <label className="inline-flex items-center gap-2 text-sm font-medium">
         <span>Số mục mỗi trang</span>
         <select className="read-select w-auto" value={limit} onChange={(event) => {

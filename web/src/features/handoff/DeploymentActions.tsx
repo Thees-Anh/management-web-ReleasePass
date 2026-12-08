@@ -3,13 +3,16 @@ import { features } from '@/config/features'
 import { refreshOnFreeze, useReleaseControl } from '@/features/extended/release-queries'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { projectsApi } from '@/api/endpoints/phase-one'
+import { VerificationResult } from '@/features/extended/EvidencePages'
 import { handoffApi } from '@/api/endpoints/handoff'
 import { readApi } from '@/api/endpoints/phase-two'
 import { createJsonMutationIntent } from '@/api/idempotency'
 import { canMarkUnknown, canPrepare, canRunDeployment, canPrepareDeployment } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { CopyField, QueryView, StatusBadge } from '@/components/ReadUI'
+import { CopyField, EpochTime, HashText, QueryView, StatusBadge } from '@/components/ReadUI'
 import { MutationFeedback } from '@/features/developer/MutationFeedback'
 import { useIdempotentMutation } from '@/features/developer/useIdempotentMutation'
 import { jobLabels, type Device, type Job, type Me } from '@/types/phase-one'
@@ -21,6 +24,7 @@ export function DeploymentActions({ user, projectId, device, jobs, initialApprov
   user: Me; projectId: string; device: Device; jobs: Job[]; initialApproval?: string
 }) {
   const [selected, select] = useState('')
+  const navigate = useNavigate()
   const unknown = jobs.filter((job) => job.status === 'UNKNOWN')
   const busy = unknown.length > 0 || jobs.some((job) => job.status === 'STARTED')
   return <div className="space-y-4">
@@ -28,7 +32,7 @@ export function DeploymentActions({ user, projectId, device, jobs, initialApprov
       <p className="font-semibold">Thiết bị đang khóa, cần đối soát cùng deploymentId.</p>
       <code className="break-all text-sm">{job.id}</code><CopyField value={job.id} label="mã triển khai cần đối soát" />
     </div>)}
-    {canPrepareDeployment(user, projectId) && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={select}
+    {canPrepareDeployment(user, projectId) && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={(id) => navigate(`/deployments/${id}?project=${projectId}`)}
       initialApproval={initialApproval} />}
     {jobs.length > 0 && <label className="block max-w-xl space-y-1.5 text-sm font-medium">
       <span>Xem lượt triển khai</span>
@@ -59,11 +63,13 @@ function PrepareForm({ user, projectId, device, onPrepared, initialApproval }: {
     client.setQueryData(['deployment', result.id], result)
     onPrepared(result.id)
     setApproval('')
+    void client.invalidateQueries({ queryKey: ['deployments', projectId] })
     void client.invalidateQueries({ queryKey: ['device-deployments', device.id] })
     void client.invalidateQueries({ queryKey: ['project-history', projectId] })
   }, (error) => {
     refreshOnFreeze(error, client, projectId)
     void client.invalidateQueries({ queryKey: ['approval-group'] })
+    void client.invalidateQueries({ queryKey: ['deployments', projectId] })
     void client.invalidateQueries({ queryKey: ['device-deployments', device.id] })
     void client.invalidateQueries({ queryKey: ['project-history', projectId] })
   })
@@ -116,11 +122,13 @@ function PrepareForm({ user, projectId, device, onPrepared, initialApproval }: {
   }}</QueryView>
 }
 
-export function DeploymentDetail({ id, user, projectId, deviceId }: { id: string; user: Me; projectId: string; deviceId: string }) {
+export function DeploymentDetail({ id, user, projectId, deviceId, standalone = false }: {
+  id: string; user: Me; projectId?: string; deviceId?: string; standalone?: boolean
+}) {
   const client = useQueryClient()
   const { maintenance } = useSession()
   const [markOpen, setMarkOpen] = useState(false)
-  const frozen = useReleaseControl(projectId).data?.frozen === true
+  const [handoffOpen, setHandoffOpen] = useState(false)
   const queryKey = ['deployment', id]
   const job = useQuery({
     queryKey,
@@ -130,15 +138,31 @@ export function DeploymentDetail({ id, user, projectId, deviceId }: { id: string
     refetchOnWindowFocus: ({ state }) => pollAllowed(state.error),
     refetchOnReconnect: ({ state }) => pollAllowed(state.error),
   })
-  const history = useQuery({ queryKey: ['project-history', projectId], queryFn: ({ signal }) => readApi.history(projectId, signal) })
-  const request = history.data?.requests.find((item) => item.id === job.data?.request_id)
+  const requestQuery = useQuery({ queryKey: ['release-request', job.data?.request_id],
+    enabled: !!job.data, queryFn: ({ signal }) => projectsApi.request(job.data!.request_id, signal) })
+  const request = requestQuery.data
+  const scope = request?.project_id ?? projectId
+  const target = job.data?.device_id ?? deviceId
+  const frozen = useReleaseControl(scope ?? '').data?.frozen === true
+  const artifact = useQuery({ queryKey: ['artifact', request?.artifact_id], enabled: !!request?.artifact_id,
+    queryFn: ({ signal }) => readApi.artifact(request!.artifact_id, signal) })
+  const devices = useQuery({ queryKey: ['devices', request?.environment_id], enabled: !!request?.environment_id,
+    queryFn: ({ signal }) => projectsApi.devices(request!.environment_id, signal) })
+  const device = devices.data?.find((entry) => entry.id === target)
+  const members = useQuery({ queryKey: ['project-members', scope], enabled: !!scope,
+    queryFn: ({ signal }) => readApi.members(scope!, signal) })
+  const verification = useQuery({ queryKey: ['verification', request?.id], enabled: !!request?.id,
+    queryFn: ({ signal }) => extendedApi.verification(request!.id, signal) })
   const status = job.data?.status
   useEffect(() => {
     if (!status) return
-    void client.invalidateQueries({ queryKey: ['device-deployments', deviceId] })
-    void client.invalidateQueries({ queryKey: ['project-history', projectId] })
-    void client.invalidateQueries({ queryKey: ['rollback-current-deployments', projectId] })
-  }, [status, client, deviceId, projectId])
+    if (target) void client.invalidateQueries({ queryKey: ['device-deployments', target] })
+    if (scope) {
+      void client.invalidateQueries({ queryKey: ['deployments', scope] })
+      void client.invalidateQueries({ queryKey: ['project-history', scope] })
+      void client.invalidateQueries({ queryKey: ['rollback-current-deployments', scope] })
+    }
+  }, [status, client, target, scope])
 
   const mark = useMutation({
     mutationFn: (reason: string) => handoffApi.markUnknown(id, reason),
@@ -146,16 +170,62 @@ export function DeploymentDetail({ id, user, projectId, deviceId }: { id: string
     onSuccess: (result) => { client.setQueryData(queryKey, result); setMarkOpen(false) },
     onError: () => void client.invalidateQueries({ queryKey }),
   })
-  return <QueryView query={job}>{(item) => <section aria-label="Chi tiết triển khai" className="rounded-lg border border-border p-4">
-    <div className="mb-3 flex flex-wrap items-center gap-2"><StatusBadge status={item.status} /><code className="break-all text-sm">{item.id}</code></div>
-    {request && canRunDeployment(user, request, item) && <HandoffPanel kind="run" id={item.id} username={user.username} simulate={item.status === 'PREPARED' && !frozen} />}
+  return <QueryView query={job}>{(item) => {
+    const deviceName = device?.name ?? item.device_id
+    const canRun = !requestQuery.error && request && canRunDeployment(user, request, item)
+    return <section aria-label="Chi tiết triển khai" className="space-y-4">
+    {standalone && <>
+      <section className="panel space-y-2">
+        <h2 className="section-title">Bản sẽ cài</h2>
+        <p>Thiết bị đích: {deviceName}</p>
+        <Link className="read-link" to={`/requests/${item.request_id}`}>Xem yêu cầu</Link>
+        <QueryView query={requestQuery}>{() => <QueryView query={artifact}>{(apk) => <>
+          <p>{apk.package_name} · {apk.version_name} ({apk.version_code})</p>
+          <HashText hash={apk.sha256} label="SHA-256 APK" />
+        </>}</QueryView>}</QueryView>
+      </section>
+      {request && <QueryView query={verification}>{(result) => <VerificationResult title="Kiểm chứng" result={result} />}</QueryView>}
+      <section className="panel space-y-2">
+        <h2 className="section-title">Xác nhận</h2>
+        <p>Người chuẩn bị: {item.prepared_by === user.id ? user.username
+          : members.data?.find((person) => person.id === item.prepared_by)?.username ?? item.prepared_by}</p>
+        {request && <p>{request.action === 'ROLLBACK' ? 'Khôi phục phiên bản' : 'Cài bản phát hành'} lên {deviceName}</p>}
+        {canRun && device && device.runner_id !== item.runner_id && <p role="status">Thiết bị đã đổi runner liên kết.</p>}
+        {canRun && device && device.runner_id === item.runner_id && <>
+          <button className="read-button" type="button" disabled={frozen || !!maintenance || !!verification.error || !verification.data?.can_deploy}
+            onClick={() => setHandoffOpen(true)}>Triển khai lên {deviceName}</button>
+          {handoffOpen && !frozen && !maintenance && verification.data?.can_deploy && !verification.error &&
+            <HandoffPanel kind="run" id={item.id} username={user.username} onClose={() => setHandoffOpen(false)}
+              simulateLabel={`Xác nhận triển khai lên ${deviceName} (giả lập)`} />}
+        </>}
+      </section>
+    </>}
+    {!standalone && canRun && <Link className="read-link" to={`/deployments/${id}?project=${scope ?? ''}`}>Xem xác nhận triển khai</Link>}
+    <section className="panel space-y-2">
+      <h2 className="section-title">Tiến trình</h2>
+      <div className="flex flex-wrap items-center gap-2"><StatusBadge status={item.status} /><code className="break-all text-sm">{item.id}</code></div>
+      <p>Chuẩn bị lúc <EpochTime seconds={item.prepared_at} /></p>
+      {item.started_at !== null && <p>Bắt đầu lúc <EpochTime seconds={item.started_at} /></p>}
+      {item.finished_at !== null && <p>Kết thúc lúc <EpochTime seconds={item.finished_at} /></p>}
+      {item.reason && <p>{item.reason}</p>}
+      {item.status === 'SUCCEEDED' && <div className="space-y-2">
+        <p>Đã cài trên {deviceName} · Version code quan sát: {item.observed_version_code ?? '—'}</p>
+        <HashText hash={item.installed_sha256} label="SHA-256 đã cài" />
+        <p>Nếu APK có màn hình khởi chạy, bạn có thể mở ứng dụng từ launcher trên thiết bị.</p>
+      </div>}
+      {item.status === 'UNKNOWN' && <div role="alert" className="space-y-2 rounded-lg bg-warning-soft p-3">
+        <p className="font-semibold">Chưa xác định kết quả</p>
+        <p>Thiết bị đang khóa để đối soát lượt triển khai {item.id}.</p>
+        <button type="button" className="read-button" disabled={job.isFetching} onClick={() => void job.refetch()}>Kiểm tra lại trạng thái</button>
+      </div>}
+    </section>
     {canMarkUnknown(user, item) && <button className="read-button mt-3" type="button" disabled={!!maintenance}
-      onClick={() => { mark.reset(); setMarkOpen(true) }}>Đánh dấu chưa rõ kết quả</button>}
-    {markOpen && <ReasonDialog title="Đánh dấu chưa rõ kết quả" confirmLabel="Xác nhận đánh dấu"
+      onClick={() => { mark.reset(); setMarkOpen(true) }}>Đánh dấu không rõ kết quả</button>}
+    {markOpen && <ReasonDialog title="Đánh dấu không rõ kết quả" confirmLabel="Xác nhận đánh dấu"
       pending={mark.isPending} disabled={!!maintenance || !canMarkUnknown(user, item)}
       onClose={() => setMarkOpen(false)} onSubmit={(reason) => mark.mutate(reason)}>
       <p className="text-sm text-muted-foreground">Thiết bị sẽ giữ khóa để đối soát cùng lượt triển khai này.</p>
       {mark.error && <ErrorBanner error={mark.error} />}
     </ReasonDialog>}
-  </section>}</QueryView>
+  </section>}}</QueryView>
 }

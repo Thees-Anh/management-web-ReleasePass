@@ -1,11 +1,13 @@
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
+import { mockCardBalance, simulateGrant } from './quota-handlers'
+import { hasAnyProjectRole } from '@/auth/permissions'
 import type { Enrollment, EnrollmentInput, ProfileChange, ProfileFields, ProfilePhoto } from '@/api/endpoints/cards'
 import type { InitialProfile, LabEnrollmentResult } from '@/api/endpoints/extended/card-lab'
 import type { Card, Me } from '@/types/phase-one'
 import { recordAudit } from './admin-handlers'
 import { authenticated, digest, failure, mutation, now, readableJson, responseHeaders, sessions, token } from './http'
-import { accounts, cards } from './seed'
+import { accounts, approvals, cards, receipts, refreshAccess } from './seed'
 
 const missing = (request: Request) => failure(request, 404, 'NOT_FOUND', 'Không tìm thấy thao tác.')
 const forbidden = (request: Request) => failure(request, 403, 'FORBIDDEN', 'Không có quyền thực hiện thao tác.')
@@ -22,6 +24,15 @@ type LabEnrollment = Enrollment & EnrollmentInput & {
   profile?: InitialProfile; result?: LabEnrollmentResult
 }
 type LabChange = { view: ProfileChange; photo?: ProfilePhoto | null; version: number; consentSession?: string }
+const personalOperations = new Map<string, { target: string; flow: string; session: string; expires: number; connected: boolean }>()
+type PendingReceipt = Omit<(typeof receipts)[number], 'archived_at'>
+const pendingReceipts = new Map<string, PendingReceipt[]>()
+
+export function storeMockReceipt(receipt: PendingReceipt) {
+  const queue = pendingReceipts.get(receipt.card_id) ?? []
+  queue.push(receipt)
+  pendingReceipts.set(receipt.card_id, queue)
+}
 const enrollments = new Map<string, LabEnrollment>()
 const changes = new Map<string, LabChange>()
 const savedProfiles = new Map<string, { fields: ProfileFields; employee: string; photo: ProfilePhoto | null; version: number; syncedAt: number }>()
@@ -147,7 +158,77 @@ function consent(request: Request, id: string) {
   return reply(request, { status: 'completed' })
 }
 
+async function personalFrame(request: Request, id: string, input: { flow: string; action: string; image: string }) {
+  const op = personalOperations.get(id)
+  if (!op || op.flow !== input.flow || op.expires <= now()) return forbidden(request)
+  const session = sessions.get(op.session)
+  if (!session?.user.active || session.expires <= now()) return forbidden(request)
+  const user = refreshAccess(session.user)
+  if (!hasAnyProjectRole(user, 'APPROVER')) return forbidden(request)
+  if (input.action === 'wrong-owner' || input.action === 'locked') {
+    op.connected = false
+    return reply(request, { status: 'failed', error_code: input.action === 'locked' ? 'CARD_LOCKED' : 'CARD_OWNER_MISMATCH' })
+  }
+  if (input.action === 'connect') {
+    const card = cards.find((item) => item.owner_id === user.id && item.status === 'ACTIVE'
+      && (op.flow === 'claim-quota' || item.id === op.target))
+    if (!card) return forbidden(request)
+    op.connected = true
+    return reply(request, { status: 'card_connected', card_state: 'issued', card_id: card.id, owner_user_id: user.id,
+      reader_name: 'Đầu đọc Oracle giả lập', image_name: imageNames.get(card.id), pin_retries_remaining: 3,
+      receipt_count: pendingReceipts.get(card.id)?.length ?? 0, quota_balance: mockCardBalance(card.id) })
+  }
+  if (input.action === 'archive-receipts' && op.flow === 'connect' && op.connected) {
+    const card = cards.find((item) => item.id === op.target && item.owner_id === user.id && item.status === 'ACTIVE')
+    if (!card) return forbidden(request)
+    const queue = pendingReceipts.get(card.id) ?? []
+    const verified = queue.filter((receipt) => approvals.some((approval) => approval.card_id === receipt.card_id
+      && approval.key_version === receipt.key_version && approval.sign_counter === receipt.sign_counter
+      && approval.descriptor_hash === receipt.descriptor_hash && approval.signature_hex === receipt.signature_hex))
+    for (const receipt of verified) {
+      if (!receipts.some((archived) => archived.id === receipt.id)) receipts.unshift({ ...receipt, archived_at: now() })
+    }
+    const remaining = queue.filter((receipt) => !verified.includes(receipt))
+    pendingReceipts.set(card.id, remaining)
+    personalOperations.delete(id)
+    return reply(request, { status: remaining.length ? 'unknown' : 'completed',
+      card_id: card.id, owner_user_id: user.id, receipt_count: remaining.length })
+  }
+  if (input.action === 'completed' && op.connected) {
+    personalOperations.delete(id)
+    if (op.flow === 'claim-quota') {
+      const result = await simulateGrant(request, user, op.target)
+      return result.ok ? reply(request, { status: 'completed' }) : result
+    }
+    const card = cards.find((item) => item.id === op.target && item.owner_id === user.id && item.status === 'ACTIVE')
+    if (!card) return forbidden(request)
+    if (op.flow === 'change-pin') {
+      card.pin_changed_at = now()
+      card.pin_expires_at = card.pin_changed_at + card.pin_validity_days * day
+      card.pin_status = 'VALID'
+      card.version += 1
+    }
+    return reply(request, { status: 'completed' })
+  }
+  if (['failed', 'cancelled', 'unknown'].includes(input.action)) {
+    personalOperations.delete(id)
+    return reply(request, { status: input.action })
+  }
+  return conflict(request)
+}
+
 export const bridgeHandlers = [
+  http.post('/api/mock-bridge/personal-operations', ({ request }) => authenticated(request, async (user) => {
+    if (!hasAnyProjectRole(user, 'APPROVER')) return forbidden(request)
+    const input = z.object({ flow: z.enum(['connect', 'change-pin', 'claim-quota']), id: z.uuid() })
+      .safeParse(await request.json().catch(() => null))
+    if (!input.success) return conflict(request)
+    const { flow, id: target } = input.data
+    if (flow !== 'claim-quota' && !cards.some((card) => card.id === target && card.owner_id === user.id)) return forbidden(request)
+    const id = crypto.randomUUID()
+    personalOperations.set(id, { flow, target, session: token(request), expires: now() + 300, connected: false })
+    return reply(request, { id })
+  })),
   http.post('/api/cards/enrollments', ({ request }) => admin(request, async (actor) => {
     const input = z.object({ user_id: z.uuid(), key_validity_days: pinKeyDays, pin_validity_days: pinKeyDays })
       .safeParse(await request.json())
@@ -178,6 +259,7 @@ export const bridgeHandlers = [
     return card ? reply(request, { profile: await mockProfileView(card), oracle_name: imageNames.get(card.id) }) : missing(request)
   })),
   http.get('/api/mock-bridge/operations/:op', ({ request, params }) => {
+    if (personalOperations.has(String(params.op))) return reply(request, [])
     if (!operation(String(params.op))) return forbidden(request)
     return reply(request, cards.map((card) => ({ id: card.id, label: `${imageNames.get(card.id)} · đã cấp cho ${accounts.find((user) => user.id === card.owner_id)?.username}` })))
   }),
@@ -195,6 +277,7 @@ export const bridgeHandlers = [
       .safeParse(await request.json().catch(() => null))
     if (!parsed.success) return failure(request, 422, 'VALIDATION_ERROR', 'Thao tác mock không hợp lệ.')
     const input = parsed.data
+    if (personalOperations.has(id)) return personalFrame(request, id, input)
     const op = operation(id)
     if (input.flow === 'profile-consent') {
       if (input.action === 'completed') return consent(request, id)

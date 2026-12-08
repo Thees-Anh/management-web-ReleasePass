@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { handoffApi } from '@/api/endpoints/handoff'
 import { DeploymentActions } from '@/features/handoff/DeploymentActions'
 import { pollAllowed } from '@/features/handoff/polling'
 import { projectsApi } from '@/api/endpoints/phase-one'
@@ -11,9 +12,41 @@ type DeploymentSelection = { initialEnvironment?: string; initialDevice?: string
 
 export function DeploymentsPage({ project, user, ...selection }: { project: Project | undefined; user?: Me } & DeploymentSelection) {
   return <ReadPage title="Triển khai" subtitle={project?.name}>
-    {project ? <DeploymentScope key={project.id} projectId={project.id} user={user} {...selection} />
+    {project ? <>
+      <DeploymentList key={`list:${project.id}`} projectId={project.id} user={user} />
+      <DeploymentScope key={`scope:${project.id}`} projectId={project.id} user={user} {...selection} />
+    </>
       : <section className="panel"><EmptyState>Chọn dự án để xem lượt triển khai.</EmptyState></section>}
   </ReadPage>
+}
+
+function DeploymentList({ projectId, user }: { projectId: string; user?: Me }) {
+  const [mine, setMine] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const query = useQuery({ queryKey: ['deployments', projectId, mine, offset],
+    queryFn: ({ signal }) => handoffApi.deployments(projectId, mine, offset, signal),
+    refetchInterval: ({ state }) => pollAllowed(state.error) ? 10000 : false,
+    refetchIntervalInBackground: false })
+  return <section className="panel space-y-3">
+    <label className="flex items-center gap-2"><input type="checkbox" checked={mine}
+      onChange={(event) => { setMine(event.target.checked); setOffset(0) }} /> Do tôi chuẩn bị</label>
+    <QueryView query={query}>{(items) => <>
+      {items.length ? <ReadTable label="Danh sách triển khai" headings={['Bản APK', 'Thiết bị', 'Người chuẩn bị', 'Trạng thái']}>
+        {items.map((job) => <tr key={job.id}>
+          <td><Link className="read-link" to={`/deployments/${job.id}?project=${projectId}`}>
+            {job.artifact.package_name} · {job.artifact.version_name}
+          </Link></td>
+          <td>{job.device_name}</td>
+          <td>{job.prepared_by === user?.id ? 'Tôi' : job.prepared_by_username}</td>
+          <td><StatusBadge status={job.status} /></td>
+        </tr>)}
+      </ReadTable> : <EmptyState>Chưa có lượt triển khai trong danh sách này.</EmptyState>}
+      <div className="flex gap-2">
+        <button type="button" className="read-button" disabled={!offset} onClick={() => setOffset(offset - 25)}>Trang trước</button>
+        <button type="button" className="read-button" disabled={items.length < 25} onClick={() => setOffset(offset + 25)}>Trang sau</button>
+      </div>
+    </>}</QueryView>
+  </section>
 }
 
 function DeploymentScope({ projectId, user, ...selection }: { projectId: string; user?: Me } & DeploymentSelection) {

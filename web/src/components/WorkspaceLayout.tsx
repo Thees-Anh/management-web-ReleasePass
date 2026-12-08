@@ -58,7 +58,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
   const editedForms = useRef(new Set<HTMLFormElement>())
   const [selected, select] = useState<string>()
   const allowed = projects.data?.filter((item) => canReadProject(user, item.id))
-  const deploymentProject = location.pathname === '/deployments' ? new URLSearchParams(location.search).get('project') : null
+  const deploymentProject = /^\/deployments(?:\/[^/]+)?$/.test(location.pathname) ? new URLSearchParams(location.search).get('project') : null
   const routeProject = projectRoute?.params.id ?? adminProjectRoute?.params.id ?? deploymentProject
   const project = allowed?.find((item) => item.id === routeProject)
     ?? allowed?.find((item) => item.id === selected) ?? allowed?.[0]
@@ -72,7 +72,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
     void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) || queryKey.includes(project?.id ?? '') })
     void client.invalidateQueries({ queryKey: ['me'] })
     if (projectRoute || adminProjectRoute) navigate(location.pathname.replace(routeProject ?? '', id) + location.search)
-    else if (deploymentProject) navigate('/deployments')
+    else if (deploymentProject || location.pathname.startsWith('/deployments/')) navigate('/deployments')
     else if (location.pathname.startsWith('/requests/')) navigate('/dashboard')
   }
 

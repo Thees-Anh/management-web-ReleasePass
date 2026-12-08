@@ -83,7 +83,7 @@ function VerificationContent({ requestId }: { requestId: string }) {
   </ReadPage>
 }
 
-function VerificationResult({ result, title }: { result: Verification; title: string }) {
+export function VerificationResult({ result, title }: { result: Verification; title: string }) {
   return <section className="panel space-y-4" aria-label={title}>
     <h2 className="section-title">{title}</h2>
     <p className="font-semibold">{result.can_deploy ? 'Đủ điều kiện triển khai' : 'Chưa đủ điều kiện triển khai'}</p>

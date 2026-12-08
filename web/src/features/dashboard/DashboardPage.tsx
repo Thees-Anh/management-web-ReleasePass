@@ -3,12 +3,13 @@ import { Activity, ClipboardCheck, FilePlus2, FileText, PackagePlus, ShieldAlert
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { cardsApi, projectsApi } from '@/api/endpoints/phase-one'
-import { canCreateRequest, canUploadArtifact, hasProjectCapability } from '@/auth/permissions'
+import { canCreateRequest, canUploadArtifact, hasProjectCapability, hasProjectRole } from '@/auth/permissions'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { StatusBadge } from '@/components/ReadUI'
 import { formatEpochSeconds } from '@/lib/format'
 import { requestLabels, type Job, type RequestStatus } from '@/types/phase-one'
 import type { Workspace } from '@/components/WorkspaceLayout'
+import { ApproverDashboard } from './ApproverDashboard'
 import { AdminDashboard } from './AdminDashboard'
 import { InstallChart, StatusDonut, type DonutSegment } from './charts'
 
@@ -36,7 +37,9 @@ const DAY = 86_400
 
 export function DashboardPage() {
   const workspace = useOutletContext<Workspace>()
-  return workspace.user.is_admin ? <AdminDashboard {...workspace} /> : <ProjectDashboard {...workspace} />
+  if (workspace.user.is_admin) return <AdminDashboard {...workspace} />
+  return workspace.project && hasProjectRole(workspace.user, workspace.project.id, 'APPROVER')
+    ? <ApproverDashboard {...workspace} /> : <ProjectDashboard {...workspace} />
 }
 
 function ProjectDashboard({ user, project }: Workspace) {

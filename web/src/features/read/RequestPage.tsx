@@ -1,10 +1,10 @@
-import { canMarkUnknown } from '@/auth/permissions'
+import { canMarkUnknown, canPrepare } from '@/auth/permissions'
 import { ComparisonPage, VerificationPage } from '@/features/extended/EvidencePages'
 import { DeploymentDetail } from '@/features/handoff/DeploymentActions'
 import { extendedApi } from '@/api/endpoints/phase-six'
 import { FrozenBanner } from '@/features/extended/FrozenBanner'
 import { GroupProgress } from '@/features/extended/GroupProgress'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { features } from '@/config/features'
 import { useEffect, useState } from 'react'
 import { ApprovalActions } from '@/features/handoff/ApprovalActions'
@@ -66,6 +66,10 @@ export function RequestPage({ request, user, projectName = request.project_id, t
     void client.invalidateQueries({ queryKey: ['project-history', projectId] })
   }, [polling, approvalsUpdatedAt, id, projectId, client])
 
+  const approval = approvals.data?.find((item) => item.effective && item.revision === request.revision && item.status === 'ISSUED')
+  const usableApproval = request.approver_ids
+    ? group.isSuccess && group.data.effective ? group.data.id : undefined
+    : approvals.isSuccess ? approval?.id : undefined
   const deployments = history.data?.deployments.filter((item) => item.request_id === id) ?? []
   const currentJob = [...deployments].sort((a, b) => b.prepared_at - a.prepared_at)[0]
   const stage = currentJob
@@ -123,6 +127,11 @@ export function RequestPage({ request, user, projectName = request.project_id, t
         {tab === 'history' ? activity : tab === 'compare' ? <ComparisonPage requestId={id} /> :
           tab === 'verification' ? <VerificationPage requestId={id} /> : <>
             {features.dualApproval && request.approver_ids && <GroupProgress request={request} query={group} />}
+    {user && usableApproval && request.status === 'APPROVED'
+      && canPrepare(user, request, { status: 'ISSUED', effective: true })
+      && <Link className="read-button" to={`/deployments?${new URLSearchParams({
+        project: projectId, environment: request.environment_id, device: request.device_id, approval: usableApproval,
+      })}`}>Chuẩn bị triển khai</Link>}
     {user && <ApprovalActions request={request} user={user} approvals={approvals.error ? [] : approvals.data ?? []} onPolling={setPolling} roundInvalid={group.data?.status === 'INVALIDATED'} />}
     {user && <RequestActions request={request} user={user} projectName={projectName} roundInvalid={group.data?.status === 'INVALIDATED'} hasEffectiveApproval={request.approver_ids && features.dualApproval ? group.data?.effective : approvals.isSuccess ? approvals.data.some((item) => item.effective && item.revision === request.revision) : undefined} />}
     {user && deployments.filter((job) => canMarkUnknown(user, job)).map((job) =>

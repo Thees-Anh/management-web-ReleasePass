@@ -25,6 +25,10 @@ const traceId = 'read-test-403'
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 beforeEach(async () => {
+  server.use(http.get('/api/me/profile', () => HttpResponse.json({
+    display_name: approver.username,
+    photo_sha256: null,
+  })))
   const intercepted = globalThis.fetch
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     // React Query uses jsdom's AbortSignal here, while MSW wraps Node's fetch.
@@ -65,7 +69,7 @@ const cases = [
   },
   {
     title: 'Triển khai', page: <DeploymentsPage project={project} />,
-    sample: 'Thành công', path: '/api/devices/:id/deployments',
+    sample: 'Mã triển khai hiện hành', path: '/api/devices/:id/deployments',
     empty: { current_deployment_id: null, jobs: [] }, emptyText: 'Thiết bị chưa có lượt triển khai.',
   },
   {
@@ -74,8 +78,8 @@ const cases = [
     empty: { requests: [], approvals: [], deployments: [], revocations: [] }, emptyText: 'Chưa có yêu cầu trong lịch sử.',
   },
   {
-    title: 'Thẻ của tôi', page: <MyCardPage userId={approver.id} />,
-    sample: 'Sắp hết hạn · Mở app để kiểm tra.', path: '/api/cards',
+    title: 'Thẻ của tôi', page: <MyCardPage user={approver} />,
+    sample: 'Lượt nhập PIN còn lại: Chưa xác định', path: '/api/cards',
     empty: [], emptyText: 'Bạn chưa có thẻ.',
   },
   {

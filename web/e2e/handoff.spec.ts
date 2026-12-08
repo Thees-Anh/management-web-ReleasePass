@@ -20,7 +20,7 @@ function nav(page: Page, name: string) {
   return page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name, exact: true })
 }
 
-test('developer creates, assigned approver signs, and preparer prepares and polls to success', async ({ page }) => {
+test('approver claims quota, signs, prepares and polls the mock runner to success', async ({ page }) => {
   test.setTimeout(60_000)
   const reason = 'Phát hành thử qua app'
   await page.goto('/')
@@ -49,6 +49,12 @@ test('developer creates, assigned approver signs, and preparer prepares and poll
   await expect(page.getByRole('button', { name: 'Từ chối', exact: true })).toHaveCount(0)
 
   await switchAccount(page, 'appr1')
+  await nav(page, 'Hạn mức ký').click()
+  await page.getByRole('button', { name: 'Nhận 10 lượt' }).click()
+  const claim = page.frameLocator('iframe[src*="/frame/claim-quota?"]')
+  await claim.getByRole('button', { name: 'Kết nối thẻ', exact: true }).click()
+  await claim.getByRole('button', { name: 'Mô phỏng xác thực PIN và nhận hạn mức' }).click()
+  await expect(page.getByRole('region', { name: 'Nhận hạn mức' }).getByText('Đã nhận 10 lượt')).toBeVisible({ timeout: 12000 })
   await nav(page, 'Chờ duyệt').click()
   await openAssignedRequest(page, reason)
   await signRequest(page)
@@ -57,37 +63,50 @@ test('developer creates, assigned approver signs, and preparer prepares and poll
   await page.getByRole('link', { name: 'Chuẩn bị triển khai' }).click()
   await expect(page.getByLabel('Lượt duyệt còn hiệu lực').locator('option:checked')).toHaveText(reason)
 
-  await switchAccount(page, 'appr2')
-  await nav(page, 'Triển khai').click()
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
-  await prepare.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: reason })
+  const prepared = page.waitForResponse((response) => response.url().endsWith('/deployments/prepare') && response.ok())
   await prepare.getByLabel('Runner').selectOption({ index: 1 })
   await prepare.getByRole('button', { name: 'Chuẩn bị' }).click()
-  const run = page.getByRole('region', { name: 'Chạy triển khai trên app' })
-  await expect(run.getByText('appr2', { exact: true })).toBeVisible()
-  const jobId = await run.locator('code').textContent()
-  await expect(run.getByRole('button', { name: 'Sao chép mã triển khai' })).toBeVisible()
-
-  await switchAccount(page, 'admin')
-  await nav(page, 'Giám sát triển khai').click()
-  await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
-  await expect(page.getByRole('region', { name: 'Chi tiết triển khai' }).getByText('Đã chuẩn bị')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Chạy triển khai trên app' })).toHaveCount(0)
-
-  await switchAccount(page, 'appr2')
-  await nav(page, 'Triển khai').click()
-  await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
-  await run.getByRole('button', { name: 'Mô phỏng app triển khai' }).click()
+  const { id: jobId } = await (await prepared).json() as { id: string }
+  await expect(page).toHaveURL(new RegExp('/deployments/' + jobId))
   const detail = page.getByRole('region', { name: 'Chi tiết triển khai' })
+  await expect(detail.getByRole('heading', { name: 'Kiểm chứng' })).toBeVisible()
+  await detail.getByRole('button', { name: 'Triển khai lên Android staging', exact: true }).click()
+  await detail.getByRole('button', { name: 'Xác nhận triển khai lên Android staging (giả lập)' }).click()
   await expect(detail.getByText('Đang triển khai', { exact: true })).toBeVisible({ timeout: 12000 })
   await expect(detail.getByText('Thành công')).toBeVisible({ timeout: 15000 })
-  await expect(prepare.getByText('Thiết bị chưa có lượt duyệt còn hiệu lực.')).toBeVisible()
   await nav(page, 'Lịch sử').click()
   const fixtureUrl = new URL('../../backend/tests/fixtures/apk/fixtures.json', import.meta.url)
   const fixtures = JSON.parse(await readFile(fixtureUrl, 'utf8')) as { version_name: string; sha256: string }[]
   const sha = fixtures.find(({ version_name }) => version_name === '1.1.0')!.sha256
-  const row = page.getByRole('region', { name: 'Lịch sử triển khai' }).getByRole('row').filter({ hasText: jobId! })
+  const row = page.getByRole('region', { name: 'Lịch sử triển khai' }).getByRole('row').filter({ hasText: jobId })
   await expect(row.getByTitle(sha)).toBeVisible()
+})
+
+test('personal card reconciles receipts and ends the session after a confirmed PIN change', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.goto('/')
+  await login(page, 'appr1')
+  await nav(page, 'Chờ duyệt').click()
+  await openAssignedRequest(page, 'Bản phát hành staging')
+  await signRequest(page)
+
+  await nav(page, 'Biên nhận').click()
+  await page.getByRole('button', { name: 'Mở dịch vụ lưu trữ biên nhận' }).click()
+  const connect = page.frameLocator('iframe[src*="/frame/connect?"]')
+  await connect.getByRole('button', { name: 'Đặt vào đầu đọc và đọc danh tính' }).click()
+  await expect(page.getByText('Biên nhận đang lưu trên thẻ: 1/32')).toBeVisible()
+  await expect(page.getByText('Chờ đối soát', { exact: true })).toBeVisible()
+  await connect.getByRole('button', { name: 'Lưu trữ biên nhận và xác nhận' }).click()
+  await expect(page.getByText('Biên nhận đang lưu trên thẻ: 0/32')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'PIN & bảo mật' }).click()
+  await page.getByRole('button', { name: 'Đổi PIN', exact: true }).click()
+  const pin = page.frameLocator('iframe[src*="/frame/change-pin?"]')
+  await pin.getByRole('button', { name: 'Kết nối thẻ', exact: true }).click()
+  await pin.getByRole('button', { name: 'Mô phỏng đổi PIN' }).click()
+  await expect(page.getByRole('button', { name: 'Kết nối lại bằng PIN mới' })).toBeVisible()
+  await expect(page.locator('iframe[src*="/frame/change-pin?"]')).toHaveCount(0)
 })
 
 test('requires a rejection reason and excludes consumed approvals from prepare', async ({ page }) => {
@@ -158,20 +177,26 @@ test('admin revokes approval with a reason and can lock a started deployment for
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
   await prepare.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: 'Bản phát hành staging' })
   await prepare.getByLabel('Runner').selectOption({ index: 1 })
+  const prepared = page.waitForResponse((response) => response.url().endsWith('/deployments/prepare') && response.ok())
   await prepare.getByRole('button', { name: 'Chuẩn bị' }).click()
-  const run = page.getByRole('region', { name: 'Chạy triển khai trên app' })
-  const jobId = await run.locator('code').textContent()
-  await run.getByRole('button', { name: 'Mô phỏng app triển khai' }).click()
-  await expect(run.getByText('Đã gửi mô phỏng. Đang chờ API cập nhật.')).toBeVisible()
+  const { id: jobId } = await (await prepared).json() as { id: string }
+  await page.getByRole('button', { name: 'Triển khai lên Android staging', exact: true }).click()
+  const run = page.waitForResponse((response) => response.url().endsWith('/mock/handoff/run/' + jobId) && response.ok())
+  await page.getByRole('button', { name: 'Xác nhận triển khai lên Android staging (giả lập)' }).click()
+  await run
 
   await switchAccount(page, 'admin')
   await nav(page, 'Giám sát triển khai').click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
-  await page.getByRole('button', { name: 'Đánh dấu chưa rõ kết quả' }).click()
-  const mark = page.getByRole('dialog', { name: 'Đánh dấu chưa rõ kết quả' })
+  await page.getByRole('button', { name: 'Đánh dấu không rõ kết quả' }).click()
+  const mark = page.getByRole('dialog', { name: 'Đánh dấu không rõ kết quả' })
   await mark.getByLabel('Lý do').fill('Cần đối soát kết quả thiết bị')
   await mark.getByRole('button', { name: 'Xác nhận đánh dấu' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Thiết bị đang khóa' })).toContainText(jobId!)
+  const unknown = page.getByRole('alert').filter({ hasText: 'Chưa xác định kết quả' })
+  await expect(unknown).toContainText(jobId)
+  await unknown.getByRole('button', { name: 'Kiểm tra lại trạng thái' }).click()
+  await expect(unknown).toBeVisible()
+  await expect(page.getByRole('button', { name: /Triển khai lên|Cài lại|Đánh dấu thành công|Đánh dấu không rõ kết quả/i })).toHaveCount(0)
 
   await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()

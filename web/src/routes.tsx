@@ -1,12 +1,10 @@
 import { MyQuotaPage } from '@/features/extended/QuotaPages'
 import { QuotaGrantsPage } from '@/features/admin/QuotaGrantsPage'
-import { ProfilePage } from '@/features/extended/ProfilePage'
 import { UsersPage } from '@/features/admin/UsersPage'
 import { ProjectsPage } from '@/features/admin/ProjectsPage'
 import { EnvironmentsPage } from '@/features/admin/EnvironmentsPage'
 import { CardsPage } from '@/features/admin/CardsPage'
 import { CardEnrollment } from '@/features/cards/CardEnrollment'
-import { ProfileConsentPage } from '@/features/cards/ProfileConsentPage'
 import { AuditPage } from '@/features/admin/AuditPage'
 import { InboxPage } from '@/features/handoff/InboxPage'
 import { SigningPage } from '@/features/handoff/SigningPage'
@@ -30,8 +28,9 @@ import { RequestsPage } from '@/features/read/RequestsPage'
 import { RequestPage } from '@/features/read/RequestPage'
 import { DeploymentsPage } from '@/features/read/DeploymentsPage'
 import { HistoryPage } from '@/features/read/HistoryPage'
+import { DeploymentDetail } from '@/features/handoff/DeploymentActions'
+import { ReadPage } from '@/components/ReadUI'
 import { MyCardPage } from '@/features/read/MyCardPage'
-import { MyReceiptsPage } from '@/features/read/MyReceiptsPage'
 
 const UiGallery = import.meta.env.DEV ? lazy(() => import('@/features/dev/UiGallery')) : null
 
@@ -40,7 +39,8 @@ function RequireSession() {
   const location = useLocation()
   const me = useMe()
   if (!signedIn) {
-    const profileChange = location.pathname === '/my-profile' ? new URLSearchParams(location.search).get('change') : null
+    const profileChange = ['/my-profile', '/my-card/profile'].includes(location.pathname)
+      ? new URLSearchParams(location.search).get('change') : null
     return <Navigate to="/login" replace state={profileChange ? { profileChange } : undefined} />
   }
   if (me.isError && (!me.data || !(me.error instanceof ApiError) || me.error.code !== 'BACKEND_UNAVAILABLE')) return <main className="mx-auto max-w-lg space-y-3 p-6">
@@ -110,16 +110,24 @@ function DeploymentRoute() {
     initialEnvironment={search.get('environment') ?? ''} initialDevice={search.get('device') ?? ''} initialApproval={search.get('approval') ?? ''} />
 }
 
+function DeploymentDetailRoute() {
+  const { id } = useParams()
+  const { user } = useOutletContext<Workspace>()
+  return id ? <ReadPage title="Chi tiết triển khai">
+    <Link className="read-link" to="/deployments">Về danh sách triển khai</Link>
+    <DeploymentDetail key={id} id={id} user={user} standalone />
+  </ReadPage> : <Forbidden />
+}
+
 function PersonalCardRoute({ page: Page }: { page: ComponentType<Workspace> }) {
   const context = useOutletContext<Workspace>()
   // Personal card pages belong to the user, not the selected project (ROLE_SPEC_3 §2 rows 15, 18, 19).
   return hasAnyProjectRole(context.user, 'APPROVER') ? <Page {...context} /> : <Forbidden />
 }
 
-function ProfileRoute({ user }: Workspace) {
-  const [search] = useSearchParams()
-  const change = search.get('change')
-  return change ? <ProfileConsentPage key={change} id={change} ownerId={user.id} /> : <ProfilePage />
+function ProfileRoute() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/my-card/profile', search }} replace />
 }
 
 function ControlRoute() {
@@ -152,13 +160,15 @@ export function AppRoutes() {
       <Route path="/requests/:id/:tab?" element={<RequestRoute />} />
       <Route path="/approvals/inbox" element={<InboxRoute />} />
       <Route path="/deployments" element={<DeploymentRoute />} />
+      <Route path="/deployments/:id" element={<DeploymentDetailRoute />} />
       <Route path="/my-quota" element={<PersonalCardRoute page={QuotaRoute} />} />
       <Route path="/admin/quota-grants" element={<AdminPage page={QuotaGrantsPage} action="admin.quota" />} />
       <Route path="/my-profile" element={<PersonalCardRoute page={ProfileRoute} />} />
-      <Route path="/my-card" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} />} />} />
-      <Route path="/my-card/pin" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} changePin />} />} />
+      <Route path="/my-card" element={<PersonalCardRoute page={MyCardPage} />} />
+      <Route path="/my-card/pin" element={<PersonalCardRoute page={MyCardPage} />} />
       <Route path="/my-card/change-pin" element={<Navigate to="/my-card/pin" replace />} />
-      <Route path="/my-receipts" element={<PersonalCardRoute page={MyReceiptsPage} />} />
+      <Route path="/my-receipts" element={<PersonalCardRoute page={MyCardPage} />} />
+      <Route path="/my-card/profile" element={<PersonalCardRoute page={MyCardPage} />} />
       <Route path="/admin/projects/:id/release-control" element={<ControlRoute />} />
       <Route path="/admin/users" element={<AdminPage page={UsersPage} action="admin.users" />} />
       <Route path="/admin/users/:userId" element={<AdminPage page={UsersPage} action="admin.users" />} />

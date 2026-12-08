@@ -13,8 +13,8 @@ const content = {
   run: { title: 'Chạy triển khai trên app', label: 'mã triển khai', instruction: 'Mở lượt triển khai bằng mã bên dưới, kiểm tra thiết bị rồi thực hiện trên app.' },
 } as const
 
-export function HandoffPanel({ kind, id, username, onClose, simulate = true, children }: {
-  kind: HandoffKind; id: string; username: string; onClose?: () => void; simulate?: boolean; children?: ReactNode
+export function HandoffPanel({ kind, id, username, onClose, simulate = true, simulateLabel, children }: {
+  kind: HandoffKind; id: string; username: string; onClose?: () => void; simulate?: boolean; simulateLabel?: string; children?: ReactNode
 }) {
   const { title, label, instruction } = content[kind]
   return <section className="panel space-y-4 border-border" aria-label={title}>
@@ -32,6 +32,6 @@ export function HandoffPanel({ kind, id, username, onClose, simulate = true, chi
     </ol>
     <p className="text-sm text-muted-foreground">Chỉ chia sẻ mã ở trên. Token là riêng cho từng phiên. Thử thách tạo trong phiên web không dùng được trong phiên app.</p>
     {children}
-    {simulate && Simulator && <Suspense fallback={null}><Simulator kind={kind} id={id} /></Suspense>}
+    {simulate && Simulator && <Suspense fallback={null}><Simulator kind={kind} id={id} label={simulateLabel} /></Suspense>}
   </section>
 }

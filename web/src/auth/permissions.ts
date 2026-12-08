@@ -60,7 +60,7 @@ export const canPrepare = (user: Me, request: DeploymentRequest, approval: Pick<
   && approval.status === 'ISSUED' && approval.effective
 export const canRunDeployment = (user: Me, request: DeploymentRequest, job: Pick<Job, 'status' | 'prepared_by'>) =>
   hasProjectCapability(user, request.project_id, 'deployment.run_own') && request.requester_id !== user.id
-  && job.prepared_by === user.id && ['PREPARED', 'STARTED', 'UNKNOWN'].includes(job.status)
+  && job.prepared_by === user.id && job.status === 'PREPARED'
 
 export const canManageUsers = (user: Me) => hasSystemCapability(user, 'admin.users')
 export const canManageProjects = (user: Me) => hasSystemCapability(user, 'admin.projects')
@@ -74,4 +74,4 @@ export const canReadCard = (user: Me, ownerId: string) =>
 export const canEmergencyRevoke = (user: Me, approval: Pick<Approval, 'status'>) =>
   hasSystemCapability(user, 'admin.emergency_revoke') && approval.status === 'ISSUED'
 export const canMarkUnknown = (user: Me, job: Pick<Job, 'status'>) =>
-  hasSystemCapability(user, 'admin.mark_unknown') && ['STARTED', 'UNKNOWN'].includes(job.status)
+  hasSystemCapability(user, 'admin.mark_unknown') && job.status === 'STARTED'

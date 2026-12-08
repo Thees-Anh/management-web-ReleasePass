@@ -109,6 +109,22 @@ test('acceptance HTTP rejects cross-project and unauthenticated reads and enforc
   await expect(page.getByRole('button', { name: 'Tải lên', exact: true })).toHaveCount(0)
 })
 
+test('dev_appr cannot prepare their own approved request through the UI or API', async ({ page }) => {
+  await open(page)
+  const owner = await tokenFor(page, 'dev_appr')
+  const approver = await tokenFor(page, 'appr1')
+  const requestId = await newPending(page, owner, id(3))
+  expect(await completeSigning(page, await challengeFor(page, requestId, approver, id(900))))
+    .toMatchObject({ body: { status: 'completed' } })
+  const approvalId = await approvalFrom(page, requestId, owner)
+  expect(await post(page, '/deployments/prepare', owner, { approval_id: approvalId, runner_id: runner }))
+    .toMatchObject({ status: 403, code: 'SELF_DEPLOY_FORBIDDEN' })
+
+  await uiLogin(page, 'dev_appr')
+  await page.getByRole('navigation').getByRole('link', { name: 'Triển khai', exact: true }).click()
+  await expect(page.getByLabel('Lượt duyệt còn hiệu lực').locator(`option[value="${approvalId}"]`)).toHaveCount(0)
+})
+
 test('acceptance does not offer expired approvals and HTTP rejects consumed, revoked and expired approvals', async ({ page }) => {
   await open(page)
   await uiLogin(page, 'appr2')

@@ -9,7 +9,7 @@ import { canArchiveArtifact, hasProjectCapability, isAssignedApprover } from '@/
 import { evidenceHandlers } from './evidence-handlers'
 import { quotaHandlers, simulateGrant } from './quota-handlers'
 import { extendedHandlers } from './extended-handlers'
-import { bridgeHandlers, mockCardDisplayName } from './bridge-handlers'
+import { storeMockReceipt, bridgeHandlers, mockCardDisplayName } from './bridge-handlers'
 import { adminHandlers, apkPolicies, cardDetailHandler, checkPassword, storePassword } from './admin-handlers'
 import { authenticated, canRead, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions, token } from './http'
 import type { ApprovalRecord } from '@/types/phase-two'
@@ -232,6 +232,23 @@ export const handlers = [
   http.post('/api/mock-bridge/approval-operations/:id', ({ request, params }) =>
     bridgeApproval(request, String(params.id))),
   http.post('/api/deployments/prepare', ({ request }) => prepareDeployment(request)),
+  http.get('/api/deployments', ({ request }) => authenticated(request, (user) => {
+    const filters = new URL(request.url).searchParams
+    const project = filters.get('project_id') ?? ''
+    if (!canRead(user, project)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc dự án.')
+    const mine = filters.get('prepared_by_me') === 'true'
+    const status = filters.get('status')
+    const offset = Number(filters.get('offset') ?? 0)
+    const limit = Number(filters.get('limit') ?? 50)
+    return HttpResponse.json(jobs.filter((job) => requestFor(job)?.project_id === project
+      && (!mine || job.prepared_by === user.id) && (!status || job.status === status))
+      .sort((a, b) => b.prepared_at - a.prepared_at || a.id.localeCompare(b.id))
+      .slice(offset, offset + limit).map((job) => ({
+        ...job, device_name: devices.find((device) => device.id === job.device_id)?.name,
+        prepared_by_username: accounts.find((account) => account.id === job.prepared_by)?.username,
+        artifact: mockArtifacts.find(({ artifact }) => artifact.id === requestFor(job)?.artifact_id)?.artifact,
+      })), { headers: responseHeaders(request) })
+  })),
   http.get('/api/deployments/:id', ({ request, params }) => {
     const item = jobs.find(({ id }) => id === params.id)
     return projectResponse(request, requestFor(item)?.project_id ?? '', () => item)
@@ -861,6 +878,8 @@ async function bridgeApproval(request: Request, id: string) {
       status: 'ISSUED', issued_at: issued, expires_at: issued + 86400, revoked_reason: null, revoked_by: null,
       effective: true, effective_reasons: [],
     })
+    storeMockReceipt({ id: crypto.randomUUID(), card_id: card.id, key_version: card.key_version, sign_counter: counter,
+      descriptor_hash: view.descriptor_hash, signature_hex: '3006020101020101' })
     const signed = releaseView(latest).signed_approver_ids ?? []
     requests[requests.indexOf(latest)] = { ...latest, signed_approver_ids: signed,
       base_deployment_id: view.descriptor.base_deployment_id,
