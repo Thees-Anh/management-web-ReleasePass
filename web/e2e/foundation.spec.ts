@@ -12,7 +12,7 @@ const users = [
   { name: 'appr1', admin: false, approver: true, allProjects: false },
   { name: 'appr2', admin: false, approver: true, allProjects: false },
   { name: 'dev_appr', admin: false, approver: true, allProjects: false },
-  { name: 'multi1', admin: false, approver: false, allProjects: true },
+  { name: 'multi1', admin: false, approver: true, allProjects: true },
   { name: 'admin_appr', admin: true, approver: true, allProjects: true },
 ]
 const forbidden = '403 — Không có quyền truy cập'

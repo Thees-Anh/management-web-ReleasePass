@@ -9,12 +9,14 @@ import { CardEnrollment } from '@/features/cards/CardEnrollment'
 import { ProfileConsentPage } from '@/features/cards/ProfileConsentPage'
 import { AuditPage } from '@/features/admin/AuditPage'
 import { InboxPage } from '@/features/handoff/InboxPage'
+import { SigningPage } from '@/features/handoff/SigningPage'
+import { approvalPolling } from '@/features/handoff/approval-queries'
 import { lazy, Suspense, type ComponentType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Route, Routes, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { projectsApi } from '@/api/endpoints/phase-one'
-import { canManageUsers, canReadProject, hasAnyProjectRole, hasProjectCapability, hasSystemCapability } from '@/auth/permissions'
+import { canManageUsers, canOpenSigning, canReadProject, hasAnyProjectRole, hasSystemCapability } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
 import { useMe } from '@/auth/useMe'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -74,28 +76,38 @@ function ProjectPage({ page: Page }: { page: ComponentType<{ projectId: string; 
 function RequestRoute() {
   const { id, tab } = useParams()
   const { user, project } = useOutletContext<Workspace>()
+  const signing = tab === 'sign'
   const request = useQuery({
     queryKey: ['release-request', id],
     queryFn: ({ signal }) => projectsApi.request(id ?? '', signal),
-    enabled: !!id && (!tab || ['compare', 'verification', 'history'].includes(tab)),
+    enabled: !!id && (!tab || ['compare', 'verification', 'history', 'sign'].includes(tab)),
+    ...(signing ? approvalPolling : {}),
   })
-  if (tab !== undefined && tab !== 'compare' && tab !== 'verification' && tab !== 'history') return <Navigate to={'/requests/' + id} replace />
+  if (tab !== undefined && tab !== 'compare' && tab !== 'verification' && tab !== 'history' && !signing) return <Navigate to={'/requests/' + id} replace />
   if ((request.data && !canReadProject(user, request.data.project_id))
     || (request.error instanceof ApiError && request.error.status === 403)) {
     return <Forbidden error={request.error instanceof ApiError ? request.error : undefined} />
   }
   if (request.error && (!request.data || !(request.error instanceof ApiError) || request.error.code !== 'BACKEND_UNAVAILABLE')) return <ErrorBanner error={request.error} />
-  return request.data ? <RequestPage key={request.data.id} tab={tab} request={request.data} user={user} projectName={project?.id === request.data.project_id ? project.name : request.data.project_id} /> : <LoadingSkeleton />
+  if (!request.data) return <LoadingSkeleton />
+  const item = request.data
+  const projectName = user.projects.find(({ project_id }) => project_id === item.project_id)?.project_name
+    ?? (project?.id === item.project_id ? project.name : item.project_id)
+  if (tab === 'sign') return canOpenSigning(user, item)
+    ? <SigningPage key={item.id} request={item} user={user} projectName={projectName} /> : <Forbidden />
+  return <RequestPage key={item.id} tab={tab} request={item} user={user} projectName={projectName} />
 }
 
 function InboxRoute() {
-  const { user, project } = useOutletContext<Workspace>()
-  return project && hasProjectCapability(user, project.id, 'request.review') ? <InboxPage user={user} project={project} /> : <Forbidden />
+  const { user } = useOutletContext<Workspace>()
+  return hasAnyProjectRole(user, 'APPROVER') ? <InboxPage user={user} /> : <Forbidden />
 }
 
 function DeploymentRoute() {
   const { project, user } = useOutletContext<Workspace>()
-  return <DeploymentsPage project={project} user={user} />
+  const [search] = useSearchParams()
+  return <DeploymentsPage key={search.toString()} project={project} user={user}
+    initialEnvironment={search.get('environment') ?? ''} initialDevice={search.get('device') ?? ''} initialApproval={search.get('approval') ?? ''} />
 }
 
 function PersonalCardRoute({ page: Page }: { page: ComponentType<Workspace> }) {

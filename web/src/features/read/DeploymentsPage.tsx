@@ -7,26 +7,30 @@ import { projectsApi } from '@/api/endpoints/phase-one'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable, StatusBadge } from '@/components/ReadUI'
 import type { Device, Environment, Me, Project } from '@/types/phase-one'
 
-export function DeploymentsPage({ project, user }: { project: Project | undefined; user?: Me }) {
+type DeploymentSelection = { initialEnvironment?: string; initialDevice?: string; initialApproval?: string }
+
+export function DeploymentsPage({ project, user, ...selection }: { project: Project | undefined; user?: Me } & DeploymentSelection) {
   return <ReadPage title="Triển khai" subtitle={project?.name}>
-    {project ? <DeploymentScope key={project.id} projectId={project.id} user={user} />
+    {project ? <DeploymentScope key={project.id} projectId={project.id} user={user} {...selection} />
       : <section className="panel"><EmptyState>Chọn dự án để xem lượt triển khai.</EmptyState></section>}
   </ReadPage>
 }
 
-function DeploymentScope({ projectId, user }: { projectId: string; user?: Me }) {
+function DeploymentScope({ projectId, user, ...selection }: { projectId: string; user?: Me } & DeploymentSelection) {
   const environments = useQuery({
     queryKey: ['environments', projectId],
     queryFn: ({ signal }) => projectsApi.environments(projectId, signal),
   })
   return <section className="panel space-y-5">
     <QueryView query={environments}>{(items) => items.length === 0 ? <EmptyState>Dự án chưa có môi trường.</EmptyState>
-      : <EnvironmentPicker items={items} projectId={projectId} user={user} />}</QueryView>
+      : <EnvironmentPicker items={items} projectId={projectId} user={user} {...selection} />}</QueryView>
   </section>
 }
 
-function EnvironmentPicker({ items, projectId, user }: { items: Environment[]; projectId: string; user?: Me }) {
-  const [selected, select] = useState('')
+function EnvironmentPicker({ items, projectId, user, initialEnvironment, initialDevice, initialApproval }: {
+  items: Environment[]; projectId: string; user?: Me
+} & DeploymentSelection) {
+  const [selected, select] = useState(initialEnvironment)
   const environment = items.find((item) => item.id === selected) ?? items[0]
   const devices = useQuery({
     queryKey: ['devices', environment.id],
@@ -40,12 +44,15 @@ function EnvironmentPicker({ items, projectId, user }: { items: Environment[]; p
       </select>
     </label>
     <QueryView query={devices}>{(items) => items.length === 0 ? <EmptyState>Môi trường chưa có thiết bị.</EmptyState>
-      : <DevicePicker key={environment.id} items={items} projectId={projectId} user={user} />}</QueryView>
+      : <DevicePicker key={environment.id} items={items} projectId={projectId} user={user}
+        initialDevice={environment.id === initialEnvironment ? initialDevice : undefined} initialApproval={initialApproval} />}</QueryView>
   </>
 }
 
-function DevicePicker({ items, projectId, user }: { items: Device[]; projectId: string; user?: Me }) {
-  const [selected, select] = useState('')
+function DevicePicker({ items, projectId, user, initialDevice, initialApproval }: {
+  items: Device[]; projectId: string; user?: Me
+} & DeploymentSelection) {
+  const [selected, select] = useState(initialDevice)
   const device = items.find((item) => item.id === selected) ?? items[0]
   const deployments = useQuery({
     queryKey: ['device-deployments', device.id],
@@ -63,7 +70,8 @@ function DevicePicker({ items, projectId, user }: { items: Device[]; projectId: 
       </select>
     </label>
     <QueryView query={deployments}>{({ jobs, current_deployment_id: current }) => <>
-      {user && <DeploymentActions key={device.id} user={user} projectId={projectId} device={device} jobs={jobs} />}
+      {user && <DeploymentActions key={device.id} user={user} projectId={projectId} device={device} jobs={jobs}
+        initialApproval={device.id === initialDevice ? initialApproval : undefined} />}
       <div className="rounded-lg bg-muted px-4 py-3">
         <p className="text-sm text-muted-foreground">Mã triển khai hiện hành</p>
         <p className="break-all font-mono text-sm">{current ?? '—'}{current && <CopyField value={current} label="mã triển khai hiện hành" />}</p>

@@ -17,8 +17,8 @@ import { HandoffPanel } from './HandoffPanel'
 import { pollAllowed } from './polling'
 import { ReasonDialog } from './ReasonDialog'
 
-export function DeploymentActions({ user, projectId, device, jobs }: {
-  user: Me; projectId: string; device: Device; jobs: Job[]
+export function DeploymentActions({ user, projectId, device, jobs, initialApproval }: {
+  user: Me; projectId: string; device: Device; jobs: Job[]; initialApproval?: string
 }) {
   const [selected, select] = useState('')
   const unknown = jobs.filter((job) => job.status === 'UNKNOWN')
@@ -28,7 +28,8 @@ export function DeploymentActions({ user, projectId, device, jobs }: {
       <p className="font-semibold">Thiết bị đang khóa, cần đối soát cùng deploymentId.</p>
       <code className="break-all text-sm">{job.id}</code><CopyField value={job.id} label="mã triển khai cần đối soát" />
     </div>)}
-    {canPrepareDeployment(user, projectId) && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={select} />}
+    {canPrepareDeployment(user, projectId) && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={select}
+      initialApproval={initialApproval} />}
     {jobs.length > 0 && <label className="block max-w-xl space-y-1.5 text-sm font-medium">
       <span>Xem lượt triển khai</span>
       <select className="read-select" value={selected} onChange={(event) => select(event.target.value)}>
@@ -41,12 +42,12 @@ export function DeploymentActions({ user, projectId, device, jobs }: {
   </div>
 }
 
-function PrepareForm({ user, projectId, device, onPrepared }: {
-  user: Me; projectId: string; device: Device; onPrepared: (id: string) => void
+function PrepareForm({ user, projectId, device, onPrepared, initialApproval }: {
+  user: Me; projectId: string; device: Device; onPrepared: (id: string) => void; initialApproval?: string
 }) {
   const client = useQueryClient()
   const { maintenance } = useSession()
-  const [approvalId, setApproval] = useState('')
+  const [approvalId, setApproval] = useState(initialApproval ?? '')
   const [runnerId, setRunner] = useState('')
   const frozen = useReleaseControl(projectId).data?.frozen === true
   const history = useQuery({ queryKey: ['project-history', projectId], queryFn: ({ signal }) => readApi.history(projectId, signal) })

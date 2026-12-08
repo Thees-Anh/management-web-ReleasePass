@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { openAssignedRequest, signRequest } from './signing-flow'
 
 async function login(page: Page, username: string) {
   await page.getByLabel('Tên đăng nhập').fill(username)
@@ -105,11 +106,8 @@ async function releaseControl(page: Page) {
 
 async function signDual(page: Page, reason: string) {
   await nav(page, 'Chờ duyệt').click()
-  await page.getByRole('link', { name: reason }).click()
-  await page.getByRole('button', { name: 'Xem và ký duyệt' }).click()
-  const panel = page.getByRole('region', { name: 'Ký duyệt trên app' })
-  await panel.getByRole('checkbox', { name: 'Tôi đã xem bản so sánh APK' }).check()
-  await panel.getByRole('button', { name: 'Mô phỏng app ký duyệt' }).click()
+  await openAssignedRequest(page, reason)
+  await signRequest(page)
 }
 
 test('phase6 quorum requires two independent approvers and prepares with the group ID', async ({ page }) => {
@@ -145,13 +143,17 @@ test('phase6 quorum requires two independent approvers and prepares with the gro
   await signDual(page, reason)
   await expect(page.getByText('1/2 người đã ký')).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Duyệt một phần', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Chuẩn bị triển khai' })).toHaveCount(0)
   await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   await expect(page.getByText('Nhóm duyệt chưa đủ chữ ký hoặc đã mất hiệu lực.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Chuẩn bị', exact: true })).toBeDisabled()
 
   await switchAccount(page, 'appr2')
-  await signDual(page, reason)
+  await nav(page, 'Chờ duyệt').click()
+  await expect(page.getByRole('row').filter({ hasText: reason })).toContainText('Đã ký 1/2')
+  await openAssignedRequest(page, reason)
+  await signRequest(page)
   await expect(page.getByText('2/2 người đã ký')).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Nhóm duyệt còn hiệu lực')).toBeVisible()
 

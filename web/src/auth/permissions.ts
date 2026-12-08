@@ -45,10 +45,12 @@ export const canReject = (user: Me, request: RequestAccess) =>
   isEligibleApprover(user, request) && isAssignedApprover(user, request) && !request.approval_round_invalidated
   && ['PENDING_APPROVAL', 'PARTIALLY_APPROVED'].includes(request.status)
 export const canSign = canReject
+export const canOpenSigning = (user: Me, request: RequestAccess) =>
+  isEligibleApprover(user, request) && isAssignedApprover(user, request)
 export const canCancelApproval = (
-  user: Me, request: RequestAccess, approval: Pick<Approval, 'status'> & { approver_id: string },
-) => isEligibleApprover(user, request) && isAssignedApprover(user, request)
-  && approval.approver_id === user.id && approval.status === 'ISSUED'
+  user: Me, request: RequestAccess & Pick<ReleaseRequest, 'revision'>, approval: Pick<Approval, 'status' | 'approver_id' | 'revision'>,
+) => canOpenSigning(user, request) && approval.revision === request.revision
+  && approval.approver_id === user.id && ['ISSUED', 'INVALIDATED'].includes(approval.status)
 
 type DeploymentRequest = Pick<ReleaseRequest, 'project_id' | 'requester_id'>
 

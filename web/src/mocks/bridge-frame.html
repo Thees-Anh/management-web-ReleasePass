@@ -25,6 +25,10 @@
   <p>Giả lập xác nhận PIN ban đầu trong bridge.</p>
   <label><input type="checkbox" id="fail-photo"> Mô phỏng lỗi lưu ảnh</label>
 </section>
+<section id="approval" hidden>
+  <button data-action="connect">Kết nối thẻ</button>
+  <p id="approval-hint">Kết nối thẻ để xác minh chủ thẻ.</p>
+</section>
 <div>
   <button id="complete" data-action="completed">Mô phỏng completed</button>
   <button data-action="cancelled">Mô phỏng cancelled</button>
@@ -40,13 +44,21 @@
   const image = document.querySelector('#image')
   const statusLine = document.querySelector('#status')
   const buttons = [...document.querySelectorAll('button')]
-  const endpoint = '/api/mock-bridge/operations/' + encodeURIComponent(operation_id)
+  const approvalFlow = flow === 'sign' || flow === 'revoke-approval'
+  let cardConnected = false
+  const complete = document.querySelector('#complete')
+  const endpoint = '/api/mock-bridge/' + (approvalFlow ? 'approval-operations/' : 'operations/') + encodeURIComponent(operation_id)
   const send = (status, extra = {}) => parent.postMessage({
     type: 'releasepass.bridge', version: 1, flow, operation_id, status, ...extra,
   }, location.origin)
   document.querySelector('#connect').hidden = flow !== 'connect'
   document.querySelector('#enroll').hidden = flow !== 'enroll'
   document.querySelector('#locked').hidden = flow !== 'connect'
+  document.querySelector('#approval').hidden = !approvalFlow
+  if (approvalFlow) {
+    complete.disabled = true
+    complete.textContent = flow === 'sign' ? 'Mô phỏng xác thực PIN và ký duyệt' : 'Mô phỏng xác thực PIN và ký hủy'
+  }
   if (flow === 'enroll') document.querySelector('#complete').textContent = 'Cấp thẻ — mô phỏng completed'
   if (flow === 'profile-consent') document.querySelector('#complete').textContent = 'Xác nhận PIN — mô phỏng completed'
   document.querySelector('#create').addEventListener('click', async () => {
@@ -77,8 +89,20 @@
       try {
         const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ flow, action, image: image.value, fail_photo: document.querySelector('#fail-photo').checked }) })
-        if (!response.ok) throw new Error()
+        if (!response.ok) {
+          const payload = await response.json()
+          if (approvalFlow && payload.error?.code && response.status < 500) {
+            send('failed', { error_code: payload.error.code })
+            terminal = true
+            return
+          }
+          throw new Error()
+        }
         const { status, ...extra } = await response.json()
+        if (approvalFlow && status === 'card_connected') {
+          cardConnected = true
+          document.querySelector('#approval-hint').textContent = 'Đã kết nối thẻ. Xác thực PIN để xác nhận chữ ký.'
+        }
         send(status, extra)
         terminal = ['completed', 'unknown', 'failed', 'cancelled'].includes(status)
         statusLine.textContent = status === 'card_connected' ? 'Đã đọc danh tính.' : 'Đã trả kết quả mô phỏng.'
@@ -87,7 +111,10 @@
         send('unknown')
         terminal = true
       } finally {
-        if (!terminal) buttons.forEach(control => { control.disabled = false })
+        if (!terminal) {
+          buttons.forEach(control => { control.disabled = false })
+          if (approvalFlow) complete.disabled = !cardConnected
+        }
       }
     })
   }

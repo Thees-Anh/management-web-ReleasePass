@@ -160,11 +160,45 @@ test('uploads an APK, creates a request from it, and submits as Developer', asyn
   await page.getByLabel('Lý do').fill('Phát hành từ APK vừa tải')
   await page.getByRole('button', { name: 'Gửi duyệt' }).click()
   await expect(page.getByText('Chờ duyệt', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Xem và ký duyệt' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Xem và ký duyệt' })).toHaveCount(0)
   await nav.getByRole('link', { name: 'Triển khai chỉ xem' }).click()
   await expect(page.getByLabel('Thiết bị')).toBeVisible()
   await expect(page.getByRole('form', { name: 'Chuẩn bị triển khai' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Chuẩn bị', exact: true })).toHaveCount(0)
+})
+
+test('dev_appr cannot sign their own submitted request through the UI or API', async ({ page }) => {
+  const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
+  await signIn(page, 'dev_appr')
+  const { token } = await (await loginResponse).json() as { token: string }
+  await openEditor(page)
+  await fillDraft(page, 'Yêu cầu của dev_appr')
+  await page.getByRole('button', { name: 'Gửi duyệt' }).click()
+  await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu' })).toBeVisible()
+  await expect(page.getByRole('main').getByText('Chờ duyệt', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Xem và ký duyệt' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Từ chối', exact: true })).toHaveCount(0)
+
+  const requestId = new URL(page.url()).pathname.split('/').at(-1)!
+  const outcomes = await page.evaluate(async ({ requestId, token }) => {
+    const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+    const comparison = await (await fetch(`/api/release-requests/${requestId}/comparison`, { headers })).json()
+    const cards = await (await fetch('/api/cards', { headers })).json()
+    const body = JSON.stringify({ revision: 1, comparison_ack: true, comparison_version: comparison.comparison_version,
+      card_id: cards[0].id })
+    return Promise.all(['', '/v2'].map(async (version) => {
+      const response = await fetch(`/api${version}/release-requests/${requestId}/signing-challenges`, {
+        method: 'POST', headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, body,
+      })
+      return { status: response.status, code: (await response.json()).error?.code }
+    }))
+  }, { requestId, token })
+  expect(outcomes).toEqual(Array(2).fill({ status: 403, code: 'SELF_APPROVAL_FORBIDDEN' }))
+  await page.evaluate((id) => {
+    history.pushState(null, '', `/requests/${id}/sign`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, requestId)
+  await expect(page.getByRole('heading', { name: '403 — Không có quyền truy cập' })).toBeVisible()
 })
 
 test('starts a rollback from device history and sends it for a new approval', async ({ page }) => {

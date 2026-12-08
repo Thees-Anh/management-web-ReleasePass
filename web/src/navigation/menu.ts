@@ -28,7 +28,7 @@ export function buildMenu(me: Me, currentProjectId?: string): MenuGroup[] {
     { title: 'Phát hành', links: [
       ...(allows('artifact.upload') ? [{ to: projectPath + '/artifacts', label: 'Kho APK', icon: Package }] : []),
       ...(allows('request.manage_own') ? [{ to: projectPath + '/requests', label: 'Yêu cầu phát hành', icon: FileText }] : []),
-      ...(allows('request.review') ? [{ to: '/approvals/inbox', label: 'Chờ duyệt', icon: ClipboardCheck }] : []),
+      ...(approver ? [{ to: '/approvals/inbox', label: 'Chờ duyệt', icon: ClipboardCheck }] : []),
       ...(deploy ? [deployment] : []),
     ] },
     { title: 'Thẻ cá nhân', links: approver ? [

@@ -49,6 +49,25 @@ async function newPending(page: Page, token: string, approverId: string) {
 }
 const approvalPath = (requestId: string) => '/release-requests/' + requestId + '/approvals'
 
+async function challengeFor(page: Page, requestId: string, token: string, cardId: string, grouped = false, comparisonVersion?: string) {
+  const comparison = await http(page, '/release-requests/' + requestId + '/comparison', { token })
+  return post(page, `${grouped ? '/v2' : ''}/release-requests/${requestId}/signing-challenges`, token, {
+    revision: 1, card_id: cardId, comparison_ack: true, comparison_version: comparisonVersion ?? comparison.body.comparison_version,
+  })
+}
+
+function approvalFrame(page: Page, challengeId: unknown, action: 'connect' | 'completed') {
+  return http(page, '/mock-bridge/approval-operations/' + String(challengeId), {
+    method: 'POST', body: { flow: 'sign', action },
+  })
+}
+
+async function completeSigning(page: Page, challenge: Result) {
+  expect(challenge.status).toBe(200)
+  expect(await approvalFrame(page, challenge.body.id, 'connect')).toMatchObject({ body: { status: 'card_connected' } })
+  return approvalFrame(page, challenge.body.id, 'completed')
+}
+
 async function approvalFrom(page: Page, requestId: string, token: string) {
   let approvalId = ''
   await expect.poll(async () => {
@@ -111,7 +130,8 @@ test('acceptance HTTP denies another preparer and freeze blocks submit, prepare 
   const preparer = await tokenFor(page, 'appr2')
   const peer = await tokenFor(page, 'appr1')
   const requestId = await newPending(page, dev, id(3))
-  expect((await post(page, '/mock/handoff/sign/' + requestId, approver)).status).toBe(202)
+  const challenge = await challengeFor(page, requestId, approver, id(900))
+  expect(await completeSigning(page, challenge)).toMatchObject({ status: 200, body: { status: 'completed' } })
   const approvalId = await approvalFrom(page, requestId, preparer)
   const job = await post(page, '/deployments/prepare', preparer, { approval_id: approvalId, runner_id: runner })
   expect(job.status).toBe(201)
@@ -152,14 +172,13 @@ test('acceptance HTTP rejects duplicate people, wrong cards and insufficient quo
   const submitted = await post(page, '/release-requests/' + requestId + '/submit', dev, { revision: 1 })
   expect(submitted.status).toBe(200)
   const approval_group_id = submitted.body.approval_group_id
-  const comparison = await http(page, '/release-requests/' + requestId + '/comparison', { token: approval })
-  const ack = { comparison_version: comparison.body.comparison_version, comparison_ack: true }
-  expect(await post(page, '/mock/handoff/sign/' + requestId, approval, { ...ack, comparison_version: 'stale' }))
+  expect(await challengeFor(page, requestId, approval, id(900), true, '0'.repeat(64)))
     .toMatchObject({ status: 409, code: 'COMPARISON_STALE' })
-  expect((await post(page, '/mock/handoff/sign/' + requestId, approval, ack)).status).toBe(202)
+  expect(await challengeFor(page, requestId, approval, id(901), true))
+    .toMatchObject({ status: 403, code: 'FORBIDDEN' })
+  const challenge = await challengeFor(page, requestId, approval, id(900), true)
+  expect(await completeSigning(page, challenge)).toMatchObject({ status: 200, body: { status: 'completed' } })
   const approvalId = await approvalFrom(page, requestId, preparer)
-  expect(await post(page, '/mock/handoff/sign/' + requestId, approval, { ...ack, card_id: id(901) }))
-    .toMatchObject({ status: 403, code: 'APPROVER_MISMATCH' })
   expect(await post(page, '/v2/deployments/prepare', preparer, { approval_group_id, runner_id: runner }))
     .toMatchObject({ status: 409, code: 'QUORUM_NOT_MET' })
   expect(await post(page, '/deployments/prepare', preparer, { approval_id: approvalId, runner_id: runner }))
@@ -215,13 +234,13 @@ test('acceptance simultaneous mock signatures spend the last signing credit at m
   const first = await newPending(page, dev, id(4))
   const second = await newPending(page, dev, id(4))
   expect((await http(page, '/me/quota', { token: approver })).body.balance).toBe('1')
-  await Promise.all([
-    post(page, '/mock/handoff/sign/' + first, approver),
-    post(page, '/mock/handoff/sign/' + second, approver),
-  ])
+  const challenges = await Promise.all([first, second].map((request) => challengeFor(page, request, approver, id(901))))
+  const completions = await Promise.all(challenges.map((challenge) => completeSigning(page, challenge)))
+  expect(completions.map(({ status }) => status).sort()).toEqual([200, 409])
+  expect(completions.find(({ status }) => status === 409)).toMatchObject({ code: 'QUOTA_INSUFFICIENT' })
   await expect.poll(async () => (await http(page, '/me/quota', { token: approver })).body.balance).toBe('0')
   const losing = (await http(page, '/release-requests/' + first, { token: dev })).body.status === 'APPROVED' ? second : first
-  expect(await post(page, '/mock/handoff/sign/' + losing, approver)).toMatchObject({ status: 409, code: 'QUOTA_INSUFFICIENT' })
+  expect(await challengeFor(page, losing, approver, id(901))).toMatchObject({ status: 409, code: 'QUOTA_INSUFFICIENT' })
   const decisions = await Promise.all([first, second].map((requestId) => http(page, '/release-requests/' + requestId, { token: dev })))
   expect(decisions.map(({ body }) => body.status).sort()).toEqual(['APPROVED', 'PENDING_APPROVAL'])
 })
