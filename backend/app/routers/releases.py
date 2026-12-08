@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from time import time
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
-from sqlalchemy import select
+from fastapi import APIRouter, Query, Request, Response
+from sqlalchemy import func, or_, select
 
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import User
+from app.models.inventory import Artifact
 from app.models.release_controls import GroupStatus
 from app.models.releases import Deployment, ReleaseAction, ReleaseRequest
 from app.models.releases import RequestStatus as Status
@@ -17,6 +19,7 @@ from app.schemas.releases import (
     DraftUpdateV2,
     DraftV2,
     Reject,
+    ReleasePage,
     ReleaseView,
     Revision,
     RollbackDraft,
@@ -45,6 +48,7 @@ from app.services.release_controls import (
 )
 from app.services.requests import (
     record_event,
+    require_artifact_available,
     require_status,
     rollback_base,
     validate_draft,
@@ -100,6 +104,50 @@ def list_releases(db: Database, identity: Authenticated, project_id: str) -> lis
         .order_by(ReleaseRequest.created_at.desc(), ReleaseRequest.id)
     )
     return [release_view(db, row) for row in rows]
+
+
+@router.get("/v2/release-requests")
+def list_releases_v2(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+    status: Annotated[list[Status] | None, Query()] = None,
+    assigned_to_me: bool = False,
+    mine: bool = False,
+    q: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ReleasePage:
+    user = identity.user
+    require_project_read(db, user, project_id)
+    project_or_404(db, project_id)
+    statement = select(ReleaseRequest).where(ReleaseRequest.project_id == project_id)
+    if status:
+        statement = statement.where(ReleaseRequest.status.in_(status))
+    if assigned_to_me:
+        statement = statement.where(
+            or_(
+                ReleaseRequest.approver_ids.contains([user.id]),
+                ReleaseRequest.approver_ids.is_(None) & (ReleaseRequest.approver_id == user.id),
+            )
+        )
+    if mine:
+        statement = statement.where(ReleaseRequest.requester_id == user.id)
+    if q:
+        statement = statement.join(Artifact, Artifact.id == ReleaseRequest.artifact_id).where(
+            or_(
+                Artifact.package_name.icontains(q, autoescape=True),
+                Artifact.version_name.icontains(q, autoescape=True),
+                Artifact.version_code.icontains(q, autoescape=True),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(statement.subquery()))
+    rows = db.scalars(
+        statement.order_by(ReleaseRequest.created_at.desc(), ReleaseRequest.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return ReleasePage(items=[release_view(db, row) for row in rows], total=total or 0)
 
 
 @router.get("/release-requests/{request_id}")
@@ -186,6 +234,7 @@ def create_rollback_draft(
         project_or_404(db, original.project_id, lock=True)
         require_capability(db, user, original.project_id, Action.REQUEST_MANAGE_OWN)
         db.refresh(target)
+        db.refresh(original)
         base = rollback_base(db, target, original.project_id, original.device_id)
         fields = {
             "project_id": original.project_id,
@@ -334,6 +383,7 @@ def update_release_draft(
 
 
 def validate_submission(db: Database, row: ReleaseRequest) -> None:
+    require_artifact_available(db.get_one(Artifact, row.artifact_id))
     approvers = row.approver_ids or ([row.approver_id] if row.approver_id is not None else [])
     validate_quorum_size(db, row.project_id, row.environment_id, approvers)
     for approver_id in approvers:

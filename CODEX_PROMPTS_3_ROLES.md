@@ -20,6 +20,7 @@ Lý do: phần viết code nhiều và lặp (endpoint, màn hình, test) giao C
 1. Tạo nhánh một lần: `git checkout -b three-roles` (đã tạo). Bật DB: `docker compose up -d --wait db`. Chạy Codex ở **thư mục gốc repo**.
 2. Chạy **từng prompt một**, đúng thứ tự, bằng script (đã cấu hình sandbox cho uv/npm/DB):
    `powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name BE1`
+   Mức reasoning: mặc định `low`; thêm `-Effort high` cho prompt nặng về quyền/bảo mật: **BE2, BE4, W4, W6**.
    Log và kết luận của Codex nằm trong `.cache/codex/`. Nếu dán tay vào Codex tương tác, cần cùng cấu hình: `UV_CACHE_DIR=.cache/uv`, `sandbox_workspace_write.network_access=true`, `sandbox_workspace_write.writable_roots=["%APPDATA%/uv/python"]`. Codex chỉ báo xong khi lint/typecheck/test pass và báo kết quả thật.
 3. Sau mỗi prompt: nhắn Claude **"review BE1"** (hoặc tên prompt). Claude đọc `git diff`, chạy test, trả danh sách lỗi.
    - Có lỗi lớn → dán danh sách lỗi cho Codex kèm câu: `Sửa các điểm review sau, giữ nguyên phạm vi prompt <tên>:`.
@@ -256,7 +257,7 @@ Kết thúc: lint, typecheck, test, build, test:e2e. Báo kết quả thật.
 
 Chỉ sửa web/.
 
-1. W-P01 /approvals/inbox: GET /release-requests?assigned_to_me=true; hàng có version, người gửi, thiết bị, thời gian chờ, cảnh báo, "Đã ký 1/2" khi chính sách hai người; CTA "Xem yêu cầu" (không ký từ hàng).
+1. W-P01 /approvals/inbox: GET /v2/release-requests?project_id=<id>&assigned_to_me=true (API bắt buộc project_id — gọi song song cho mỗi dự án user là APPROVER theo /me.projects, gộp và sắp theo thời gian chờ; ghi rõ dự án trên từng hàng); hàng có version, người gửi, thiết bị, thời gian chờ, cảnh báo, "Đã ký 1/2" khi chính sách hai người; CTA "Xem yêu cầu" (không ký từ hàng).
 2. W-P02 màn ký (route /requests/:id/sign hoặc panel trong chi tiết): bố cục 8/4 cột desktop, xếp dọc mobile. 4 bước:
    a. Xem và so sánh: bảng so sánh có tô thay đổi (version/package/chứng chỉ/permission thêm-bớt/hash/baseline), checkbox "Tôi đã kiểm tra APK".
    b. Bản cần ký: tạo signing challenge (v1 hoặc v2 theo chính sách), tóm tắt action/version/thiết bị/request/revision/hiệu lực; lỗi nằm tại bước này; nút ký khóa khi chưa có descriptor, có lý do hiển thị.

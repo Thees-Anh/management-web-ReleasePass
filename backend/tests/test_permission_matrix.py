@@ -256,8 +256,6 @@ def test_permission_matrix(
     seeded: Seeded, user: str, endpoint: str, allowed: set[str], success: int
 ) -> None:
     response = exercise_endpoint(seeded, user, endpoint)
-    if endpoint == "archive" and response.status_code == 404:
-        pytest.xfail("APK archive endpoint is scheduled for BE3")
     assert_status(response, success if user in allowed else 403)
 
 

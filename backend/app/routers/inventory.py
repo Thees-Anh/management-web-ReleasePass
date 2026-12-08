@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 from time import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
@@ -16,10 +16,12 @@ from starlette.responses import FileResponse, JSONResponse
 from app.config import Settings
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import User
+from app.models.approvals import Approval, ApprovalStatus
 from app.models.inventory import ApkPolicy, Artifact, Device, Environment, Runner
-from app.models.releases import Deployment, DeploymentStatus
+from app.models.releases import Deployment, DeploymentStatus, ReleaseRequest, RequestStatus
 from app.routers.accounts import project_or_404
 from app.schemas.inventory import (
+    ArtifactArchiveView,
     ArtifactView,
     DeviceInput,
     DeviceView,
@@ -32,7 +34,14 @@ from app.schemas.inventory import (
     RunnerTokenView,
     RunnerView,
 )
-from app.security.policy import Action, hidden_resource, require_capability, require_project_read
+from app.schemas.releases import ArtifactArchiveInput
+from app.security.policy import (
+    Action,
+    hidden_resource,
+    require_artifact_archive,
+    require_capability,
+    require_project_read,
+)
 from app.security.tokens import Authenticated, Database, ManageEnvironments, token_hash
 from app.services.accounts import audit
 from app.services.apk import AndroguardApkInspector, ApkInspector
@@ -467,6 +476,115 @@ def list_artifacts(db: Database, identity: Authenticated, project_id: str) -> li
         .order_by(Artifact.created_at.desc())
     )
     return [ArtifactView.model_validate(row) for row in rows]
+
+
+@router.get("/projects/{project_id}/artifacts")
+def list_project_artifacts(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+    include_archived: bool = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[ArtifactArchiveView]:
+    require_project_read(db, identity.user, project_id)
+    project_or_404(db, project_id)
+    statement = select(Artifact).where(Artifact.project_id == project_id)
+    if not include_archived:
+        statement = statement.where(Artifact.archived_at.is_(None))
+    rows = db.scalars(
+        statement.order_by(Artifact.created_at.desc(), Artifact.id).limit(limit).offset(offset)
+    )
+    return [ArtifactArchiveView.model_validate(row) for row in rows]
+
+
+@router.post("/artifacts/{artifact_id}/archive", response_model=ArtifactArchiveView)
+def archive_artifact(
+    db: Database, identity: Authenticated, key: Key, artifact_id: str, body: ArtifactArchiveInput
+) -> Response:
+    return change_archive_state(db, identity.user, key, artifact_id, body, archive=True)
+
+
+@router.post("/artifacts/{artifact_id}/restore", response_model=ArtifactArchiveView)
+def restore_artifact(
+    db: Database, identity: Authenticated, key: Key, artifact_id: str, body: ArtifactArchiveInput
+) -> Response:
+    return change_archive_state(db, identity.user, key, artifact_id, body, archive=False)
+
+
+def change_archive_state(
+    db: Database,
+    user: User,
+    key: Idempotency,
+    artifact_id: str,
+    body: ArtifactArchiveInput,
+    *,
+    archive: bool,
+) -> Response:
+    artifact = row_or_404(db, Artifact, artifact_id, viewer=user)
+    require_artifact_archive(db, user, artifact)
+
+    def operation() -> Response:
+        project_or_404(db, artifact.project_id, lock=True)
+        db.refresh(artifact, with_for_update=True)
+        db.refresh(user, with_for_update=True)
+        require_artifact_archive(db, user, artifact)
+        if body.expected_version is not None:
+            check_version(artifact.version, body.expected_version)
+        if archive == (artifact.archived_at is not None):
+            raise ApiError(
+                409, ErrorCode.INVALID_STATE, "Artifact is already in the requested state."
+            )
+        if archive:
+            consumed = (
+                select(Approval.id)
+                .where(
+                    Approval.request_id == ReleaseRequest.id,
+                    Approval.revision == ReleaseRequest.revision,
+                    Approval.status == ApprovalStatus.CONSUMED,
+                )
+                .exists()
+            )
+            in_use = db.scalar(
+                select(
+                    select(ReleaseRequest.id)
+                    .where(
+                        ReleaseRequest.artifact_id == artifact_id,
+                        ReleaseRequest.status.in_(
+                            (
+                                RequestStatus.DRAFT,
+                                RequestStatus.PENDING_APPROVAL,
+                                RequestStatus.PARTIALLY_APPROVED,
+                                RequestStatus.APPROVED,
+                            )
+                        ),
+                        ~consumed,
+                    )
+                    .exists()
+                )
+            )
+            if in_use:
+                raise ApiError(
+                    409, ErrorCode.ARTIFACT_IN_USE, "Artifact has an unfinished request."
+                )
+        artifact.archived_at = int(time()) if archive else None
+        artifact.archived_by = user.id if archive else None
+        artifact.archive_reason = body.reason if archive else None
+        artifact.version += 1
+        action = "artifact.archive" if archive else "artifact.restore"
+        audit(
+            db,
+            key.request,
+            user.id,
+            action,
+            "artifact",
+            artifact_id,
+            artifact.project_id,
+            {"reason": body.reason, "version": artifact.version},
+        )
+        return json_response(ArtifactArchiveView.model_validate(artifact))
+
+    return key.execute(f"user:{user.id}", body_hash(body), operation)
 
 
 @router.get("/artifacts/{artifact_id}")

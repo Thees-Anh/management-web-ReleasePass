@@ -2,6 +2,7 @@ import csv
 from hashlib import sha256
 from io import StringIO
 from time import time
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import select
@@ -21,8 +22,10 @@ from app.routers.inventory import Key, body_hash, json_response, row_or_404
 from app.routers.releases import get_release
 from app.schemas.approvals import ReasonInput, RevocationView
 from app.schemas.deployments import (
+    ArtifactLabel,
     AuditView,
     Bundle,
+    DeploymentListItem,
     DeploymentView,
     DeviceDeployments,
     History,
@@ -183,6 +186,44 @@ def prepare_job(
         return json_response(deployment_view(job, settings_for(request)))
 
     return key.execute(f"user:{user.id}", body_hash(body), operation)
+
+
+@router.get("/deployments")
+def list_deployments(
+    db: Database,
+    identity: Authenticated,
+    project_id: str,
+    prepared_by_me: bool = False,
+    status: DeploymentStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[DeploymentListItem]:
+    require_project_read(db, identity.user, project_id)
+    project_or_404(db, project_id)
+    statement = (
+        select(Deployment, Device.name, Artifact, User.username)
+        .join(ReleaseRequest, ReleaseRequest.id == Deployment.request_id)
+        .join(Device, Device.id == Deployment.device_id)
+        .join(Artifact, Artifact.id == ReleaseRequest.artifact_id)
+        .join(User, User.id == Deployment.prepared_by)
+        .where(ReleaseRequest.project_id == project_id)
+    )
+    if prepared_by_me:
+        statement = statement.where(Deployment.prepared_by == identity.user.id)
+    if status is not None:
+        statement = statement.where(Deployment.status == status)
+    rows = db.execute(
+        statement.order_by(Deployment.prepared_at.desc(), Deployment.id).limit(limit).offset(offset)
+    )
+    return [
+        DeploymentListItem(
+            **DeploymentView.model_validate(job).model_dump(),
+            device_name=device_name,
+            artifact=ArtifactLabel.model_validate(artifact),
+            prepared_by_username=username,
+        )
+        for job, device_name, artifact, username in rows
+    ]
 
 
 @router.get("/deployments/{deployment_id}")

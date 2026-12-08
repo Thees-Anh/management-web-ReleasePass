@@ -8,7 +8,7 @@ from app.errors import ApiError, ErrorCode
 from app.models.accounts import Membership, Project, Role, User
 from app.models.approvals import Approval, Challenge
 from app.models.cards import Card, Enrollment
-from app.models.inventory import Device, Runner
+from app.models.inventory import Artifact, Device, Runner
 from app.models.quota import QuotaGrant
 from app.models.releases import Deployment, ReleaseRequest
 
@@ -214,3 +214,11 @@ def require_runner_binding(device: Device, runner_id: str) -> None:
 def require_account_state_change(admin: User, user_id: str, active: bool) -> None:
     if user_id == admin.id and not active:
         raise ApiError(409, ErrorCode.INVALID_STATE, "You cannot disable your own account.")
+
+
+def require_artifact_archive(db: Session, user: User, artifact: Artifact) -> None:
+    if Action.ADMIN_PROJECTS in system_capabilities(user):
+        return
+    if artifact.uploaded_by != user.id:
+        raise ApiError(403, ErrorCode.FORBIDDEN, "Artifact uploader access required.")
+    require_capability(db, user, artifact.project_id, Action.ARTIFACT_ARCHIVE_OWN)

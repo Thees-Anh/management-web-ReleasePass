@@ -17,6 +17,11 @@ class Credentials(Input):
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 
+class PasswordChange(Input):
+    current_password: SecretStr = Field(min_length=1, max_length=1024)
+    new_password: SecretStr = Field(min_length=10, max_length=1024)
+
+
 class LoginResult(BaseModel):
     token: str
     expires_at: int
@@ -74,3 +79,8 @@ class MeView(UserView):
     memberships: list[MembershipView]
     projects: list[ProjectAccessView]
     system_capabilities: list[Action]
+
+
+class UserDetail(UserView):
+    memberships: list[MembershipView]
+    has_active_card: bool

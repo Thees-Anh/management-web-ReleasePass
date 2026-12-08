@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Name,
     [string]$PromptFile,
-    [ValidateSet('low','medium','high','xhigh')][string]$Effort = 'medium'
+    [ValidateSet('low','medium','high','xhigh')][string]$Effort = 'low'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

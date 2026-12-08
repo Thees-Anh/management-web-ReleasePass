@@ -1,13 +1,16 @@
 from collections import defaultdict
+from dataclasses import replace
+from hmac import digest
 from time import time
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.errors import ApiError, ErrorCode
 from app.models.accounts import LoginSession, Membership, Project, Role, User
-from app.models.cards import Profile
+from app.models.cards import Card, CardStatus, Profile
 from app.schemas.accounts import (
     Credentials,
     LoginResult,
@@ -15,9 +18,11 @@ from app.schemas.accounts import (
     MembershipView,
     MemberView,
     MeView,
+    PasswordChange,
     ProjectAccessView,
     ProjectInput,
     ProjectView,
+    UserDetail,
     UserState,
     UserView,
 )
@@ -29,7 +34,8 @@ from app.security.policy import (
     system_capabilities,
 )
 from app.security.tokens import Authenticated, Database, ManageProjects, ManageUsers
-from app.services.accounts import audit, login, passwords
+from app.services.accounts import audit, change_password, login, passwords
+from app.services.idempotency import Idempotency, require_idempotency
 
 router = APIRouter()
 
@@ -37,6 +43,25 @@ router = APIRouter()
 @router.post("/auth/login")
 def log_in(db: Database, request: Request, body: Credentials) -> LoginResult:
     return login(db, request, body)
+
+
+@router.post("/auth/change-password", status_code=204)
+def update_password(
+    db: Database,
+    request: Request,
+    identity: Authenticated,
+    body: PasswordChange,
+    key: Annotated[Idempotency, Depends(require_idempotency)],
+) -> Response:
+    def operation() -> Response:
+        change_password(db, request, identity, body)
+        return Response(status_code=204)
+
+    # Keep the persisted fingerprint resistant to offline password guessing.
+    fingerprint = digest(key.settings.audit_key_bytes, key.raw_body_hash or b"", "sha256")
+    return replace(key, raw_body_hash=fingerprint).execute(
+        f"user:{identity.user.id}", fingerprint, operation
+    )
 
 
 @router.post("/auth/logout", status_code=204)
@@ -83,10 +108,50 @@ def me(db: Database, identity: Authenticated) -> MeView:
 
 
 @router.get("/users")
-def list_users(db: Database, admin: ManageUsers) -> list[UserView]:
+def list_users(
+    db: Database,
+    admin: ManageUsers,
+    query: str | None = None,
+    active: bool | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[UserView]:
+    statement = select(User).order_by(User.username)
+    if query:
+        statement = statement.where(User.username.icontains(query, autoescape=True))
+    if active is not None:
+        statement = statement.where(User.active == active)
     return [
-        UserView.model_validate(user) for user in db.scalars(select(User).order_by(User.username))
+        UserView.model_validate(user) for user in db.scalars(statement.limit(limit).offset(offset))
     ]
+
+
+@router.get("/users/{user_id}")
+def user_detail(db: Database, admin: ManageUsers, user_id: str) -> UserDetail:
+    user = db.get(User, user_id)
+    if user is None:
+        raise ApiError(404, ErrorCode.NOT_FOUND, "User not found.")
+    rows = db.execute(
+        select(Project.id, Project.name, Membership.role)
+        .join(Membership, Membership.project_id == Project.id)
+        .where(Membership.user_id == user_id)
+        .order_by(Project.name, Project.id, Membership.role)
+    )
+    has_active_card = db.scalar(
+        select(
+            select(Card.id)
+            .where(Card.owner_id == user_id, Card.status == CardStatus.ACTIVE)
+            .exists()
+        )
+    )
+    return UserDetail(
+        **UserView.model_validate(user).model_dump(),
+        memberships=[
+            MembershipView(project_id=project_id, project_name=name, role=role)
+            for project_id, name, role in rows
+        ],
+        has_active_card=bool(has_active_card),
+    )
 
 
 @router.post("/users")

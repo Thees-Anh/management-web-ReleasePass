@@ -34,6 +34,12 @@ def validate_draft(db: Session, draft: Draft | DraftV2, requester_id: str) -> No
         raise ApiError(
             422, ErrorCode.VALIDATION_ERROR, "APK and destination must belong to project."
         )
+    require_artifact_available(artifact)
+
+
+def require_artifact_available(artifact: Artifact) -> None:
+    if artifact.archived_at is not None:
+        raise ApiError(409, ErrorCode.ARTIFACT_ARCHIVED, "Artifact is archived.")
 
 
 def rollback_base(

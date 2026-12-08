@@ -80,3 +80,10 @@ class ArtifactView(View):
     target_sdk: int | None
     uploaded_by: str
     created_at: int
+
+
+class ArtifactArchiveView(ArtifactView):
+    archived_at: int | None
+    archived_by: str | None
+    archive_reason: str | None
+    version: int

@@ -102,3 +102,12 @@ Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenA
 - `web/src/mocks/seed.ts:26`
 - `web/src/mocks/seed.ts:27`
 - `web/src/types/generated/api.ts:2564`
+
+
+## BE3 — Tài khoản, APK và danh sách
+
+- Backend thêm đổi mật khẩu bằng Argon2 với bộ đếm nhập sai dùng chung với đăng nhập, giữ phiên gọi và thu hồi các phiên khác. Thêm chi tiết người dùng cho Admin và bộ lọc/phân trang trên `GET /users`.
+- Migration `0014` lưu trạng thái archive của APK. Archive/restore có Idempotency-Key, audit và hỗ trợ `expected_version` khi client cần kiểm tra phiên bản. Một yêu cầu chưa kết thúc chặn archive với `ARTIFACT_IN_USE`. APK đã archive chặn tạo/sửa yêu cầu với `ARTIFACT_ARCHIVED`. Tệp APK vẫn tải được theo quyền đọc dự án.
+- `GET /projects/{project_id}/artifacts` mặc định ẩn APK đã archive. `GET /v2/release-requests` hỗ trợ lọc và trả `{items,total}`. Tham số `status` của danh sách yêu cầu có thể lặp. `GET /deployments` lọc theo dự án, người prepare và trạng thái, kèm tên thiết bị, nhãn APK và username người prepare.
+- Ruff và mypy đạt. Đã xuất lại OpenAPI. Nhóm test HTTP tập trung đạt 12 ca, gồm 5 ca mới và 7 ca phân quyền archive.
+- Toàn bộ pytest trên PostgreSQL đạt 241 ca, 1 cảnh báo deprecation của Starlette TestClient (9 phút 24 giây). Lần chạy thành công dùng thư mục tạm trong repo và tắt cache pytest do Windows từ chối truy cập thư mục tạm mặc định.

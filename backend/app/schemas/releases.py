@@ -79,3 +79,13 @@ class RollbackDraftV2(Input):
     target_deployment_id: str
     approver_ids: list[str] = Field(min_length=1, max_length=2)
     reason: Reason
+
+
+class ArtifactArchiveInput(Input):
+    reason: Reason
+    expected_version: int | None = Field(default=None, ge=1)
+
+
+class ReleasePage(View):
+    items: list[ReleaseView]
+    total: int
