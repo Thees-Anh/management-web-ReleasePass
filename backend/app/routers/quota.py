@@ -28,8 +28,8 @@ from app.schemas.quota import (
     TransactionPublic,
     TransactionView,
 )
-from app.security.permissions import require_project_read
-from app.security.tokens import Admin, Authenticated, Database
+from app.security.policy import require_grant_claim, require_project_read
+from app.security.tokens import Authenticated, Database, ManageQuota
 from app.services.accounts import audit
 from app.services.cards import get_card
 from app.services.quota import (
@@ -67,7 +67,7 @@ def card_quota(db: Database, identity: Authenticated, card_id: str) -> QuotaView
 @router.post("/cards/{card_id}/quota-grants", response_model=GrantView)
 def create_grant(
     db: Database,
-    admin: Admin,
+    admin: ManageQuota,
     key: Key,
     request: Request,
     card_id: str,
@@ -164,7 +164,7 @@ def list_grants(
 @router.post("/quota-grants/{grant_id}/cancel", response_model=GrantView)
 def cancel_grant(
     db: Database,
-    admin: Admin,
+    admin: ManageQuota,
     key: Key,
     request: Request,
     grant_id: str,
@@ -208,12 +208,13 @@ def claim_grant(
 ) -> Response:
     grant = grant_or_404(db, grant_id)
     card = get_card(db, identity.user, grant.card_id, owner_only=True)
-    if body.card_id != card.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Grant belongs to a different card.")
+    require_grant_claim(db, identity.user, grant, card, body.card_id)
 
     def operation() -> Response:
+        db.refresh(identity.user, with_for_update=True)
         db.refresh(card, with_for_update=True)
         db.refresh(grant, with_for_update=True)
+        require_grant_claim(db, identity.user, grant, card, body.card_id)
         if card.status != CardStatus.ACTIVE and grant.status not in CLAIMING:
             raise ApiError(409, ErrorCode.INVALID_STATE, "Card is not active.")
         result = issue_ticket(db, settings_for(request), grant, card)
@@ -242,12 +243,13 @@ def complete_grant(
 ) -> Response:
     grant = grant_or_404(db, grant_id)
     card = get_card(db, identity.user, grant.card_id, owner_only=True)
-    if body.card_id != card.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Grant belongs to a different card.")
+    require_grant_claim(db, identity.user, grant, card, body.card_id)
 
     def operation() -> Response:
+        db.refresh(identity.user, with_for_update=True)
         db.refresh(card, with_for_update=True)
         db.refresh(grant, with_for_update=True)
+        require_grant_claim(db, identity.user, grant, card, body.card_id)
         row = accept_ticket(db, settings_for(request), grant, card, body)
         audit(
             db,
@@ -405,14 +407,14 @@ def reconcile_spend(
 
 
 @router.get("/quota-reconciliation")
-def reconciliation_status(db: Database, admin: Admin) -> ReconciliationView:
+def reconciliation_status(db: Database, admin: ManageQuota) -> ReconciliationView:
     return ReconciliationView.model_validate(db.get_one(QuotaControl, 1))
 
 
 @router.post("/quota-reconciliation/confirm", response_model=ReconciliationView)
 def confirm_reconciliation(
     db: Database,
-    admin: Admin,
+    admin: ManageQuota,
     key: Key,
     request: Request,
     body: ConfirmReconciliation,

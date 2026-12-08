@@ -22,6 +22,9 @@
 - BE1 (3 vai trò) — Thu gọn membership còn DEVELOPER và APPROVER. Migration `0013_three_roles` gộp OPERATOR và ghi audit mã hóa khi xóa AUDITOR. Seed dev theo ROLE_SPEC_3 mục 9. Các guard triển khai kiểm tra APPROVER trong giai đoạn chờ BE2.
 - Kiểm tra BE1 — Ruff và mypy pass. Pytest 33/33 trên PostgreSQL `releasepass_test`, có kiểm thử upgrade/downgrade dữ liệu cũ, lỗi 422 và seed. Đã xuất lại OpenAPI.
 
+- BE2 (3 vai trò) — Tập trung quyền vào `app/security/policy.py`. `/me` trả vai trò và capability theo dự án cùng quyền hệ thống của Admin, giữ `memberships` để tương thích. Prepare v1/v2 và runner commit kiểm lại quyền, approval, khóa phát hành và đối soát hạn mức trong giao dịch có khóa. Runner commit yêu cầu đúng người prepare còn APPROVER và đang hoạt động.
+- Kiểm tra BE2 — Ruff và mypy pass. Pytest trên PostgreSQL `releasepass_test` có 229 test pass, gồm toàn bộ 33 test cũ, ma trận HTTP cho bảy tài khoản seed và các kịch bản nghiệm thu quyền 1–5. Có 7 ca `xfail` do endpoint archive APK thuộc BE3 và một cảnh báo deprecation từ Starlette TestClient. Đã xuất và kiểm tra hợp đồng OpenAPI.
+
 ## Web
 
 - Phase 0 — Hoàn thành nền tảng React 18, TypeScript strict, Vite, Tailwind và shadcn/ui. Cấu hình router, TanStack Query, form, MSW, test và proxy `/api`.

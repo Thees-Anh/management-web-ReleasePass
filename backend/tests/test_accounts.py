@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.errors import ApiError
 from app.main import create_app
-from app.models.accounts import LoginSession, Project, Role, User
-from app.security.permissions import require_project_role
+from app.models.accounts import LoginSession, Project, User
+from app.security.policy import Action, require_capability
 from app.services.accounts import passwords
 
 
@@ -92,7 +92,7 @@ def test_project_permissions(client: TestClient, database: tuple[Settings, Engin
         assert user is not None
         assert db.get(Project, project_id) is not None
         with pytest.raises(ApiError) as error:
-            require_project_role(db, user, project_id, Role.DEVELOPER)
+            require_capability(db, user, project_id, Action.ARTIFACT_UPLOAD)
         assert error.value.body.code.value == "FORBIDDEN"
     developer_id = client.get("/me", headers=developer).json()["id"]
     for role in ("OPERATOR", "AUDITOR", "ADMIN"):

@@ -1,9 +1,11 @@
 # Chạy một prompt trong CODEX_PROMPTS_3_ROLES.md bằng `codex exec` với cấu hình sandbox phù hợp repo.
 # Dùng:  powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name BE1
+#        powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name BE2 -Effort high
 #        powershell -ExecutionPolicy Bypass -File scripts/codex-prompt.ps1 -Name FIX -PromptFile review-BE1.md
 param(
     [Parameter(Mandatory = $true)][string]$Name,
-    [string]$PromptFile
+    [string]$PromptFile,
+    [ValidateSet('low','medium','high','xhigh')][string]$Effort = 'medium'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -38,7 +40,7 @@ $promptPath = Join-Path $logDir "$Name-$stamp-prompt.md"
 # Đường dẫn repo và uv python không có khoảng trắng nên không cần nháy bên trong lệnh.
 if ("$root$uvPython" -match '\s') { throw 'Đường dẫn chứa khoảng trắng, cần sửa cách gọi cmd.' }
 $ErrorActionPreference = 'Continue'
-$cmdLine = "codex exec -s workspace-write -c sandbox_workspace_write.network_access=true " +
+$cmdLine = "codex exec -c model_reasoning_effort=$Effort -s workspace-write -c sandbox_workspace_write.network_access=true " +
     "-c sandbox_workspace_write.writable_roots=['$uvPython'] -C $root -o $last - < $promptPath > $log 2>&1"
 cmd /c $cmdLine
 Write-Output "Exit: $LASTEXITCODE"

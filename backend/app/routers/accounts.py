@@ -15,13 +15,20 @@ from app.schemas.accounts import (
     MembershipView,
     MemberView,
     MeView,
+    ProjectAccessView,
     ProjectInput,
     ProjectView,
     UserState,
     UserView,
 )
-from app.security.permissions import require_project_read
-from app.security.tokens import Admin, Authenticated, Database
+from app.security.policy import (
+    project_access,
+    project_capabilities,
+    require_account_state_change,
+    require_project_read,
+    system_capabilities,
+)
+from app.security.tokens import Authenticated, Database, ManageProjects, ManageUsers
 from app.services.accounts import audit, login, passwords
 
 router = APIRouter()
@@ -45,27 +52,45 @@ def log_out(db: Database, request: Request, identity: Authenticated) -> Response
 def me(db: Database, identity: Authenticated) -> MeView:
     user = identity.user
     rows = db.execute(
-        select(Membership, Project.name)
-        .join(Project, Project.id == Membership.project_id)
-        .where(Membership.user_id == user.id)
+        select(Project.id, Project.name, Membership.role)
+        .outerjoin(
+            Membership, (Membership.project_id == Project.id) & (Membership.user_id == user.id)
+        )
+        .where(project_access(user))
         .order_by(Project.name, Project.id, Membership.role)
     )
-    memberships = [
-        MembershipView(project_id=row.project_id, project_name=name, role=row.role)
-        for row, name in rows
-    ]
-    return MeView(**UserView.model_validate(user).model_dump(), memberships=memberships)
+    memberships = []
+    roles_by_project: dict[tuple[str, str], list[Role]] = defaultdict(list)
+    for project_id, name, role in rows:
+        roles = roles_by_project[project_id, name]
+        if role is not None:
+            roles.append(role)
+            memberships.append(MembershipView(project_id=project_id, project_name=name, role=role))
+    return MeView(
+        **UserView.model_validate(user).model_dump(),
+        memberships=memberships,
+        projects=[
+            ProjectAccessView(
+                project_id=project_id,
+                project_name=name,
+                roles=roles,
+                capabilities=project_capabilities(user, roles),
+            )
+            for (project_id, name), roles in roles_by_project.items()
+        ],
+        system_capabilities=system_capabilities(user),
+    )
 
 
 @router.get("/users")
-def list_users(db: Database, admin: Admin) -> list[UserView]:
+def list_users(db: Database, admin: ManageUsers) -> list[UserView]:
     return [
         UserView.model_validate(user) for user in db.scalars(select(User).order_by(User.username))
     ]
 
 
 @router.post("/users")
-def create_user(db: Database, admin: Admin, request: Request, body: Credentials) -> UserView:
+def create_user(db: Database, admin: ManageUsers, request: Request, body: Credentials) -> UserView:
     user = db.scalar(
         insert(User)
         .values(
@@ -84,13 +109,12 @@ def create_user(db: Database, admin: Admin, request: Request, body: Credentials)
 @router.post("/users/{user_id}/state")
 def set_user_state(
     db: Database,
-    admin: Admin,
+    admin: ManageUsers,
     request: Request,
     user_id: str,
     body: UserState,
 ) -> UserView:
-    if user_id == admin.id and not body.active:
-        raise ApiError(409, ErrorCode.INVALID_STATE, "You cannot disable your own account.")
+    require_account_state_change(admin, user_id, body.active)
     user = db.get(User, user_id, with_for_update=True)
     if user is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "User not found.")
@@ -108,20 +132,14 @@ def set_user_state(
 
 @router.get("/projects")
 def list_projects(db: Database, identity: Authenticated) -> list[ProjectView]:
-    query = select(Project).order_by(Project.name, Project.id)
-    if not identity.user.is_admin:
-        query = query.where(
-            Project.id.in_(
-                select(Membership.project_id).where(Membership.user_id == identity.user.id)
-            )
-        )
+    query = select(Project).where(project_access(identity.user)).order_by(Project.name, Project.id)
     return [ProjectView.model_validate(project) for project in db.scalars(query)]
 
 
 @router.post("/projects")
 def create_project(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     body: ProjectInput,
 ) -> ProjectView:
@@ -170,7 +188,7 @@ def list_members(db: Database, identity: Authenticated, project_id: str) -> list
 @router.post("/projects/{project_id}/members")
 def add_member(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     project_id: str,
     body: MembershipInput,
@@ -207,7 +225,7 @@ def add_member(
 @router.delete("/projects/{project_id}/members/{user_id}/{role}", status_code=204)
 def remove_member(
     db: Database,
-    admin: Admin,
+    admin: ManageProjects,
     request: Request,
     project_id: str,
     user_id: str,
@@ -217,6 +235,7 @@ def remove_member(
     membership = db.get(Membership, (project_id, user_id, role))
     if membership is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "Membership not found.")
+    db.get_one(User, user_id, with_for_update=True)
     db.delete(membership)
     audit(
         db,

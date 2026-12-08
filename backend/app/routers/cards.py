@@ -32,7 +32,8 @@ from app.security.card_signatures import (
     signed_counter_message,
     verify_card_signature,
 )
-from app.security.tokens import Admin, Authenticated, Database
+from app.security.policy import card_access, require_approver_card, require_enrollment_admin
+from app.security.tokens import Authenticated, Database, ManageCards
 from app.services.accounts import audit
 from app.services.cards import (
     DAY,
@@ -52,9 +53,7 @@ class RevocationInput(Input):
 
 
 def visible_cards(db: Database, identity: Authenticated) -> list[CardView]:
-    query = select(Card).order_by(Card.id)
-    if not identity.user.is_admin:
-        query = query.where(Card.owner_id == identity.user.id)
+    query = select(Card).where(card_access(identity.user)).order_by(Card.id)
     return [card_view(db, card) for card in db.scalars(query)]
 
 
@@ -76,7 +75,7 @@ def pin_notices(db: Database, identity: Authenticated) -> list[CardView]:
 @router.post("/cards/enrollments")
 def create_enrollment(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     body: EnrollmentInput,
 ) -> EnrollmentView:
@@ -97,7 +96,7 @@ def create_enrollment(
 @router.post("/cards/enrollments/{enrollment_id}/complete")
 def complete_enrollment(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     enrollment_id: str,
     body: EnrollmentProof,
@@ -105,8 +104,7 @@ def complete_enrollment(
     enrollment = db.get(Enrollment, enrollment_id, with_for_update=True)
     if enrollment is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "Enrollment not found.")
-    if enrollment.admin_id != admin.id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Enrollment belongs to a different administrator.")
+    require_enrollment_admin(admin, enrollment)
     now = int(time())
     if enrollment.completed_at is not None or enrollment.expires_at <= now:
         raise ApiError(409, ErrorCode.INVALID_STATE, "Enrollment is no longer open.")
@@ -160,7 +158,7 @@ def card_keys(db: Database, identity: Authenticated, card_id: str) -> list[CardK
 
 def update_card(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     card_id: str,
     body: RevocationInput | KeyPolicy | PinPolicy,
@@ -189,7 +187,7 @@ def update_card(
 @router.post("/cards/{card_id}/revoke")
 def revoke_card(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     card_id: str,
     body: RevocationInput,
@@ -200,7 +198,7 @@ def revoke_card(
 @router.post("/cards/{card_id}/rotation-policy")
 def rotation_policy(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     card_id: str,
     body: KeyPolicy,
@@ -211,7 +209,7 @@ def rotation_policy(
 @router.post("/cards/{card_id}/pin-policy")
 def pin_policy(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     request: Request,
     card_id: str,
     body: PinPolicy,
@@ -322,9 +320,12 @@ def save_receipts(
     body: ArchiveInput,
 ) -> Response:
     card = get_card(db, identity.user, card_id, owner_only=True)
+    require_approver_card(db, identity.user, card)
 
     def operation() -> Response:
+        db.refresh(identity.user, with_for_update=True)
         db.refresh(card, with_for_update=True)
+        require_approver_card(db, identity.user, card)
         rows = []
         created = 0
         for proof in body.receipts:
@@ -387,9 +388,12 @@ def change_pin(
     body: SignedCounter,
 ) -> Response:
     card = get_card(db, identity.user, card_id, owner_only=True)
+    require_approver_card(db, identity.user, card)
 
     def operation() -> Response:
+        db.refresh(identity.user, with_for_update=True)
         db.refresh(card, with_for_update=True)
+        require_approver_card(db, identity.user, card)
         if card.status != CardStatus.ACTIVE or body.key_version != card.key_version:
             raise ApiError(409, ErrorCode.INVALID_STATE, "Card or key is unavailable.")
         signing_key = get_key(db, card.id, card.key_version)
@@ -415,7 +419,7 @@ def change_pin(
 @router.post("/cards/{card_id}/revocation-sync", response_model=CardView)
 def sync_revocation(
     db: Database,
-    admin: Admin,
+    admin: ManageCards,
     key: Key,
     request: Request,
     card_id: str,

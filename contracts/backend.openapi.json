@@ -6790,6 +6790,29 @@
   },
   "components": {
     "schemas": {
+      "Action": {
+        "type": "string",
+        "enum": [
+          "project.read",
+          "artifact.upload",
+          "artifact.archive_own",
+          "request.manage_own",
+          "request.review",
+          "deployment.prepare",
+          "deployment.run_own",
+          "history.export",
+          "admin.users",
+          "admin.projects",
+          "admin.environments",
+          "admin.cards",
+          "admin.quota",
+          "admin.release_control",
+          "admin.audit",
+          "admin.emergency_revoke",
+          "admin.mark_unknown"
+        ],
+        "title": "Action"
+      },
       "ApprovalGroupView": {
         "properties": {
           "id": {
@@ -8516,6 +8539,12 @@
           "FORBIDDEN",
           "APPROVER_MISMATCH",
           "SELF_APPROVAL_FORBIDDEN",
+          "SELF_DEPLOY_FORBIDDEN",
+          "PREPARER_MISMATCH",
+          "ARTIFACT_ARCHIVED",
+          "ARTIFACT_IN_USE",
+          "PASSWORD_INVALID",
+          "PROFILE_CHANGE_INVALID",
           "VERSION_CONFLICT",
           "APPROVAL_CONSUMED",
           "APPROVAL_REVOKED",
@@ -9025,6 +9054,20 @@
             },
             "type": "array",
             "title": "Memberships"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectAccessView"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "system_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "System Capabilities"
           }
         },
         "type": "object",
@@ -9033,7 +9076,9 @@
           "username",
           "active",
           "is_admin",
-          "memberships"
+          "memberships",
+          "projects",
+          "system_capabilities"
         ],
         "title": "MeView"
       },
@@ -9507,6 +9552,40 @@
           "synced_at"
         ],
         "title": "ProfileView"
+      },
+      "ProjectAccessView": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "roles",
+          "capabilities"
+        ],
+        "title": "ProjectAccessView"
       },
       "ProjectInput": {
         "properties": {

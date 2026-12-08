@@ -15,7 +15,7 @@ from starlette.responses import FileResponse, JSONResponse
 
 from app.config import Settings
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Role, User
+from app.models.accounts import User
 from app.models.inventory import ApkPolicy, Artifact, Device, Environment, Runner
 from app.models.releases import Deployment, DeploymentStatus
 from app.routers.accounts import project_or_404
@@ -32,8 +32,8 @@ from app.schemas.inventory import (
     RunnerTokenView,
     RunnerView,
 )
-from app.security.permissions import hidden_resource, require_project_read, require_project_role
-from app.security.tokens import Admin, Authenticated, Database, token_hash
+from app.security.policy import Action, hidden_resource, require_capability, require_project_read
+from app.security.tokens import Authenticated, Database, ManageEnvironments, token_hash
 from app.services.accounts import audit
 from app.services.apk import AndroguardApkInspector, ApkInspector
 from app.services.idempotency import Idempotency, require_idempotency, require_stream_idempotency
@@ -79,7 +79,7 @@ def get_policy(db: Database, identity: Authenticated, project_id: str) -> Policy
 @router.put("/projects/{project_id}/apk-policy")
 def set_policy(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     request: Request,
     project_id: str,
     body: PolicyInput,
@@ -125,7 +125,7 @@ def list_environments(
 @router.post("/projects/{project_id}/environments", response_model=EnvironmentView)
 def create_environment(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     key: Key,
     request: Request,
     project_id: str,
@@ -164,7 +164,7 @@ def list_devices(db: Database, identity: Authenticated, environment_id: str) -> 
 @router.post("/environments/{environment_id}/devices", response_model=DeviceView)
 def create_device(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     key: Key,
     request: Request,
     environment_id: str,
@@ -191,7 +191,7 @@ def create_device(
 @router.post("/devices/{device_id}/runner")
 def bind_runner(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     request: Request,
     device_id: str,
     body: RunnerBinding,
@@ -229,7 +229,7 @@ def bind_runner(
 
 
 @router.get("/runners")
-def list_runners(db: Database, admin: Admin) -> list[RunnerView]:
+def list_runners(db: Database, admin: ManageEnvironments) -> list[RunnerView]:
     return [
         RunnerView.model_validate(row) for row in db.scalars(select(Runner).order_by(Runner.id))
     ]
@@ -237,7 +237,7 @@ def list_runners(db: Database, admin: Admin) -> list[RunnerView]:
 
 @router.post("/runners", response_model=RunnerTokenView)
 def create_runner(
-    db: Database, admin: Admin, key: Key, request: Request, body: NamedInput
+    db: Database, admin: ManageEnvironments, key: Key, request: Request, body: NamedInput
 ) -> Response:
     def operation() -> Response:
         token = token_urlsafe(32)
@@ -255,7 +255,7 @@ def create_runner(
 @router.post("/runners/{runner_id}/disable", response_model=RunnerView)
 def disable_runner(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     key: Key,
     request: Request,
     runner_id: str,
@@ -312,7 +312,7 @@ def disable_runner(
 @router.post("/runners/{runner_id}/rotate-token", response_model=RunnerTokenView)
 def rotate_runner(
     db: Database,
-    admin: Admin,
+    admin: ManageEnvironments,
     key: Key,
     request: Request,
     runner_id: str,
@@ -353,7 +353,7 @@ def persist_upload(
     def operation() -> Response:
         metadata = inspector.inspect(path)
         project_or_404(db, project_id, lock=True)
-        require_project_role(db, user, project_id, Role.DEVELOPER)
+        require_capability(db, user, project_id, Action.ARTIFACT_UPLOAD)
         policy = db.get(ApkPolicy, project_id)
         if policy is None or (metadata.package_name, metadata.certificate_sha256) != (
             policy.package_name,
@@ -418,7 +418,9 @@ async def upload_artifact(
     project_id: str,
     inspector: Annotated[ApkInspector, Depends(apk_inspector)],
 ) -> Response:
-    await run_in_threadpool(require_project_role, db, identity.user, project_id, Role.DEVELOPER)
+    await run_in_threadpool(
+        require_capability, db, identity.user, project_id, Action.ARTIFACT_UPLOAD
+    )
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != "application/octet-stream":
         raise ApiError(422, ErrorCode.VALIDATION_ERROR, "Expected application/octet-stream.")

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
 
 from app.errors import ApiError, ErrorCode
-from app.models.accounts import Role, User
+from app.models.accounts import User
 from app.models.release_controls import GroupStatus
 from app.models.releases import Deployment, ReleaseAction, ReleaseRequest
 from app.models.releases import RequestStatus as Status
@@ -22,7 +22,15 @@ from app.schemas.releases import (
     RollbackDraft,
     RollbackDraftV2,
 )
-from app.security.permissions import hidden_resource, require_project_read, require_project_role
+from app.security.policy import (
+    Action,
+    hidden_resource,
+    require_approver,
+    require_assigned_approver,
+    require_capability,
+    require_project_read,
+    require_request_owner,
+)
 from app.security.tokens import Authenticated, Database
 from app.services.approvals import invalidate_round
 from app.services.deployment_state import current_deployment
@@ -37,8 +45,6 @@ from app.services.release_controls import (
 )
 from app.services.requests import (
     record_event,
-    require_approver,
-    require_assigned_approver,
     require_status,
     rollback_base,
     validate_draft,
@@ -53,13 +59,6 @@ def get_release(db: Database, user: User, request_id: str) -> ReleaseRequest:
         raise hidden_resource(user, "Release request not found.")
     require_project_read(db, user, row.project_id)
     return row
-
-
-def requester(db: Database, user: User, row: ReleaseRequest, *, developer: bool) -> None:
-    if user.id != row.requester_id:
-        raise ApiError(403, ErrorCode.FORBIDDEN, "Requester access required.")
-    if developer:
-        require_project_role(db, user, row.project_id, Role.DEVELOPER)
 
 
 def new_release(
@@ -137,11 +136,11 @@ def create_release_draft(
     request: Request,
     body: Draft | DraftV2,
 ) -> Response:
-    require_project_role(db, user, body.project_id, Role.DEVELOPER)
+    require_capability(db, user, body.project_id, Action.REQUEST_MANAGE_OWN)
 
     def operation() -> Response:
         project_or_404(db, body.project_id, lock=True)
-        require_project_role(db, user, body.project_id, Role.DEVELOPER)
+        require_capability(db, user, body.project_id, Action.REQUEST_MANAGE_OWN)
         validate_draft(db, body, user.id)
         return new_release(db, request, user, body, ReleaseAction.RELEASE)
 
@@ -181,11 +180,11 @@ def create_rollback_draft(
     if target is None:
         raise hidden_resource(user, "Deployment not found.")
     original = get_release(db, user, target.request_id)
-    require_project_role(db, user, original.project_id, Role.DEVELOPER)
+    require_capability(db, user, original.project_id, Action.REQUEST_MANAGE_OWN)
 
     def operation() -> Response:
         project_or_404(db, original.project_id, lock=True)
-        require_project_role(db, user, original.project_id, Role.DEVELOPER)
+        require_capability(db, user, original.project_id, Action.REQUEST_MANAGE_OWN)
         db.refresh(target)
         base = rollback_base(db, target, original.project_id, original.device_id)
         fields = {
@@ -225,13 +224,14 @@ def mutate(
         if action == "reject":
             require_assigned_approver(db, row, user)
         else:
-            requester(db, user, row, developer=action != "withdraw")
+            require_request_owner(db, user, row)
 
     check_permission(release)
 
     def operation() -> Response:
         project_or_404(db, release.project_id, lock=True)
         db.refresh(release, with_for_update=True)
+        db.refresh(user, with_for_update=True)
         check_permission(release)
         if action in {"submit", "resubmit"}:
             require_unfrozen(db, release.project_id)

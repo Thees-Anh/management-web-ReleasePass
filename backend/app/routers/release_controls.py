@@ -19,8 +19,8 @@ from app.schemas.release_controls import (
     ReleaseControlView,
 )
 from app.schemas.releases import Reason
-from app.security.permissions import require_project_read
-from app.security.tokens import Admin, Authenticated, Database
+from app.security.policy import require_project_read
+from app.security.tokens import Authenticated, Database, ManageReleaseControl
 from app.services.accounts import audit
 from app.services.release_controls import active_group, group_view, invalidate_project_rounds
 
@@ -67,7 +67,7 @@ def approval_policy(db: Database, identity: Authenticated, project_id: str) -> A
 @router.put("/projects/{project_id}/approval-policy", response_model=ApprovalPolicyView)
 def set_approval_policy(
     db: Database,
-    admin: Admin,
+    admin: ManageReleaseControl,
     key: Key,
     request: Request,
     project_id: str,
@@ -139,7 +139,7 @@ def release_control(db: Database, identity: Authenticated, project_id: str) -> R
 
 def change_control(
     db: Database,
-    admin: Admin,
+    admin: ManageReleaseControl,
     key: Key,
     request: Request,
     project_id: str,
@@ -182,7 +182,7 @@ def change_control(
 @router.post("/projects/{project_id}/freeze", response_model=ReleaseControlView)
 def freeze(
     db: Database,
-    admin: Admin,
+    admin: ManageReleaseControl,
     key: Key,
     request: Request,
     project_id: str,
@@ -194,7 +194,7 @@ def freeze(
 @router.post("/projects/{project_id}/unfreeze", response_model=ReleaseControlView)
 def unfreeze(
     db: Database,
-    admin: Admin,
+    admin: ManageReleaseControl,
     key: Key,
     request: Request,
     project_id: str,

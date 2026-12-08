@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from app.models.accounts import Role
+from app.security.policy import Action
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 
@@ -62,5 +63,14 @@ class MemberView(BaseModel):
     roles: list[Role]
 
 
+class ProjectAccessView(BaseModel):
+    project_id: str
+    project_name: str
+    roles: list[Role]
+    capabilities: list[Action]
+
+
 class MeView(UserView):
     memberships: list[MembershipView]
+    projects: list[ProjectAccessView]
+    system_capabilities: list[Action]
