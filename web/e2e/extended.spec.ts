@@ -249,3 +249,18 @@ test('phase6 refreshes stale comparison and displays a first release without a b
   await page.getByRole('button', { name: 'Tải lại so sánh' }).click()
   await expect(page.getByText('Chưa có bản nền.')).toBeVisible()
 })
+
+test('verification separates the valid signature from deployment eligibility', async ({ page }) => {
+  await page.goto('/')
+  await login(page, 'dev1')
+  await nav(page, 'Yêu cầu phát hành').click()
+  await page.getByRole('link', { name: 'Triển khai bản 1.0.0 trên staging' }).click()
+  await page.getByRole('link', { name: 'Bằng chứng' }).click()
+  const evidence = page.getByRole('region', { name: 'Kết quả kiểm chứng' })
+  await expect(evidence.getByText('Chữ ký hợp lệ', { exact: true })).toBeVisible()
+  await expect(evidence.getByText('Chưa đủ điều kiện triển khai', { exact: true })).toBeVisible()
+  await expect(evidence.getByRole('heading', { name: 'Public key thẻ' }).first()).toBeVisible()
+  await expect(evidence.getByRole('heading', { name: 'Chữ ký phê duyệt' }).first()).toBeVisible()
+  await evidence.getByText('Chi tiết kỹ thuật', { exact: true }).click()
+  await expect(evidence.getByText(/"can_deploy": false/)).toBeVisible()
+})

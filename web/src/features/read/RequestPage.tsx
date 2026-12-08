@@ -125,7 +125,7 @@ export function RequestPage({ request, user, projectName = request.project_id, t
     <div className={tab === 'history' ? '' : 'grid items-start gap-4 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(14rem,24%)]'}>
       <div className="min-w-0 space-y-4">
         {tab === 'history' ? activity : tab === 'compare' ? <ComparisonPage requestId={id} /> :
-          tab === 'verification' ? <VerificationPage requestId={id} /> : <>
+          tab === 'verification' ? <VerificationPage requestId={id} artifact={artifact.data} user={user} /> : <>
             {features.dualApproval && request.approver_ids && <GroupProgress request={request} query={group} />}
     {user && usableApproval && request.status === 'APPROVED'
       && canPrepare(user, request, { status: 'ISSUED', effective: true })

@@ -8,26 +8,35 @@ import { projectsApi } from '@/api/endpoints/phase-one'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable, StatusBadge } from '@/components/ReadUI'
 import type { Device, Environment, Me, Project } from '@/types/phase-one'
 
-type DeploymentSelection = { initialEnvironment?: string; initialDevice?: string; initialApproval?: string }
+type DeploymentSelection = { initialEnvironment?: string; initialDevice?: string; initialApproval?: string; initialStatus?: string }
 
 export function DeploymentsPage({ project, user, ...selection }: { project: Project | undefined; user?: Me } & DeploymentSelection) {
   return <ReadPage title="Triển khai" subtitle={project?.name}>
     {project ? <>
-      <DeploymentList key={`list:${project.id}`} projectId={project.id} user={user} />
+      <DeploymentList key={`list:${project.id}`} projectId={project.id} user={user} initialStatus={selection.initialStatus} />
       <DeploymentScope key={`scope:${project.id}`} projectId={project.id} user={user} {...selection} />
     </>
       : <section className="panel"><EmptyState>Chọn dự án để xem lượt triển khai.</EmptyState></section>}
   </ReadPage>
 }
 
-function DeploymentList({ projectId, user }: { projectId: string; user?: Me }) {
+function DeploymentList({ projectId, user, initialStatus = '' }: { projectId: string; user?: Me; initialStatus?: string }) {
+  const [status, setStatus] = useState(initialStatus)
   const [mine, setMine] = useState(false)
   const [offset, setOffset] = useState(0)
-  const query = useQuery({ queryKey: ['deployments', projectId, mine, offset],
-    queryFn: ({ signal }) => handoffApi.deployments(projectId, mine, offset, signal),
+  const query = useQuery({ queryKey: ['deployments', projectId, mine, offset, status],
+    queryFn: ({ signal }) => handoffApi.deployments(projectId, mine, offset, signal, status),
     refetchInterval: ({ state }) => pollAllowed(state.error) ? 10000 : false,
     refetchIntervalInBackground: false })
   return <section className="panel space-y-3">
+    <label className="block max-w-sm">Trạng thái triển khai
+      <select className="read-select" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
+        <option value="">Tất cả</option>
+        <option value="STARTED">Đang chạy</option>
+        <option value="UNKNOWN">Chưa rõ kết quả</option>
+        <option value="SUCCEEDED">Thành công</option>
+      </select>
+    </label>
     <label className="flex items-center gap-2"><input type="checkbox" checked={mine}
       onChange={(event) => { setMine(event.target.checked); setOffset(0) }} /> Do tôi chuẩn bị</label>
     <QueryView query={query}>{(items) => <>

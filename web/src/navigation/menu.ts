@@ -23,7 +23,10 @@ export function buildMenu(me: Me, currentProjectId?: string): MenuGroup[] {
       ...(admin('admin.cards') ? [{ to: '/admin/cards', label: 'Quản lý thẻ', icon: ShieldCheck }] : []),
       ...(admin('admin.quota') ? [{ to: '/admin/quota-grants', label: 'Cấp hạn mức', icon: ClipboardCheck }] : []),
       ...(admin('admin.environments') ? [{ to: '/admin/environments', label: 'Cấu hình triển khai', icon: Activity }] : []),
-      ...(admin('admin.audit') ? [{ to: '/admin/audit', label: 'Audit', icon: FileText }] : []),
+      ...(admin('admin.audit') ? [
+        { to: '/admin/audit', label: 'Audit', icon: FileText },
+        { to: '/admin/diagnostics', label: 'Chẩn đoán', icon: Activity },
+      ] : []),
     ] },
     { title: 'Phát hành', links: [
       ...(allows('artifact.upload') ? [{ to: projectPath + '/artifacts', label: 'Kho APK', icon: Package }] : []),

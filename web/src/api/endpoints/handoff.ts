@@ -30,9 +30,9 @@ export const handoffApi = {
     apiJson<ReleaseRequest>(`/release-requests/${segment(id)}/reject`, { method: 'POST', ...mutationOptions(intent) }),
   prepare: (intent: MutationIntent) =>
     apiJson<Job>('/deployments/prepare', { method: 'POST', ...mutationOptions(intent) }),
-  deployments: (project: string, mine: boolean, offset: number, signal: AbortSignal) =>
+  deployments: (project: string, mine: boolean, offset: number, signal: AbortSignal, status = '') =>
     apiJson<components['schemas']['DeploymentListItem'][]>(`/deployments?${new URLSearchParams({
-      project_id: project, prepared_by_me: String(mine), offset: String(offset), limit: '25',
+      project_id: project, ...(status ? { status } : {}), prepared_by_me: String(mine), offset: String(offset), limit: '25',
     })}`, { signal }),
   deployment: (id: string, signal: AbortSignal) =>
     apiJson<Job>(`/deployments/${segment(id)}`, { signal }),

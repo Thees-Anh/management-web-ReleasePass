@@ -1,3 +1,5 @@
+import { DiagnosticsPage } from '@/features/admin/DiagnosticsPage'
+import { ChangePasswordPage } from '@/features/login/ChangePasswordPage'
 import { MyQuotaPage } from '@/features/extended/QuotaPages'
 import { QuotaGrantsPage } from '@/features/admin/QuotaGrantsPage'
 import { UsersPage } from '@/features/admin/UsersPage'
@@ -107,7 +109,7 @@ function DeploymentRoute() {
   const { project, user } = useOutletContext<Workspace>()
   const [search] = useSearchParams()
   return <DeploymentsPage key={search.toString()} project={project} user={user}
-    initialEnvironment={search.get('environment') ?? ''} initialDevice={search.get('device') ?? ''} initialApproval={search.get('approval') ?? ''} />
+    initialEnvironment={search.get('environment') ?? ''} initialDevice={search.get('device') ?? ''} initialApproval={search.get('approval') ?? ''} initialStatus={search.get('status') ?? ''} />
 }
 
 function DeploymentDetailRoute() {
@@ -153,6 +155,7 @@ export function AppRoutes() {
     <Route path="/login" element={<LoginPage />} />
     <Route element={<RequireSession />}>
       <Route index element={<Navigate to="/dashboard" replace />} />
+      <Route path="/change-password" element={<ChangePasswordPage />} />
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/projects/:id/artifacts" element={<ProjectPage page={ArtifactsPage} />} />
       <Route path="/projects/:id/requests" element={<ProjectPage page={RequestsPage} />} />
@@ -177,6 +180,7 @@ export function AppRoutes() {
       <Route path="/admin/environments" element={<AdminPage page={EnvironmentsPage} action="admin.environments" />} />
       <Route path="/admin/cards" element={<AdminPage page={CardsPage} action="admin.cards" />} />
       <Route path="/admin/cards/new" element={<AdminPage page={CardEnrollment} action="admin.cards" />} />
+      <Route path="/admin/diagnostics" element={<AdminPage page={DiagnosticsPage} action="admin.audit" />} />
       <Route path="/admin/audit" element={<AdminPage page={AuditPage} action="admin.audit" />} />
       <Route path="/403" element={<Forbidden />} />
       <Route path="/admin/*" element={<AdminLanding />} />

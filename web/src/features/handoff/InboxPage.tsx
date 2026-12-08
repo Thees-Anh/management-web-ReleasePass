@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { handoffApi } from '@/api/endpoints/handoff'
 import { projectsApi } from '@/api/endpoints/phase-one'
 import { extendedApi } from '@/api/endpoints/phase-six'
@@ -12,7 +12,9 @@ import { pollAllowed } from './polling'
 import { apkWarning } from './signing-labels'
 
 export function InboxPage({ user }: { user: Me }) {
-  const projects = user.projects.filter(({ project_id }) => hasProjectRole(user, project_id, 'APPROVER'))
+  const [search] = useSearchParams()
+  const selected = search.get('project')
+  const projects = user.projects.filter(({ project_id }) => (!selected || selected === project_id) && hasProjectRole(user, project_id, 'APPROVER'))
   const queries = useQueries({ queries: projects.map(({ project_id }) => ({
     queryKey: ['release-requests', project_id, 'inbox', user.id],
     queryFn: ({ signal }: { signal: AbortSignal }) => handoffApi.inbox(project_id, signal),

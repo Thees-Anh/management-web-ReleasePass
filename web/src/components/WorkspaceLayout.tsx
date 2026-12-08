@@ -20,7 +20,7 @@ import { CardServiceChip } from './ui/CardServiceChip'
 import { Drawer } from './ui/Drawer'
 import { PageState } from './ui/PageState'
 
-export type Workspace = { user: Me; project: Project | undefined }
+export type Workspace = { user: Me; project: Project | undefined; readOnly?: boolean }
 
 export function WorkspaceLayout({ user }: { user: Me }) {
   const client = useQueryClient()
@@ -59,7 +59,8 @@ export function WorkspaceLayout({ user }: { user: Me }) {
   const [selected, select] = useState<string>()
   const allowed = projects.data?.filter((item) => canReadProject(user, item.id))
   const deploymentProject = /^\/deployments(?:\/[^/]+)?$/.test(location.pathname) ? new URLSearchParams(location.search).get('project') : null
-  const routeProject = projectRoute?.params.id ?? adminProjectRoute?.params.id ?? deploymentProject
+  const inboxProject = location.pathname === '/approvals/inbox' ? new URLSearchParams(location.search).get('project') : null
+  const routeProject = projectRoute?.params.id ?? adminProjectRoute?.params.id ?? deploymentProject ?? inboxProject
   const project = allowed?.find((item) => item.id === routeProject)
     ?? allowed?.find((item) => item.id === selected) ?? allowed?.[0]
 
@@ -72,6 +73,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
     void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) || queryKey.includes(project?.id ?? '') })
     void client.invalidateQueries({ queryKey: ['me'] })
     if (projectRoute || adminProjectRoute) navigate(location.pathname.replace(routeProject ?? '', id) + location.search)
+    else if (inboxProject) navigate(`/approvals/inbox?project=${id}`)
     else if (deploymentProject || location.pathname.startsWith('/deployments/')) navigate('/deployments')
     else if (location.pathname.startsWith('/requests/')) navigate('/dashboard')
   }
@@ -103,7 +105,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
           </Button>
           <ProjectSwitcher projects={allowed?.map((item) => ({ ...item, roles: describeRole(user, item.id) }))} value={project?.id ?? ''} loading={projects.isPending} onChange={changeProject} />
           {role && <span title={role} className="max-w-[28%] shrink-0 rounded-full bg-primary-soft px-2 py-1 text-xs font-semibold text-primary-hover">{role}</span>}
-          <AccountMenu user={user} readOnly={readOnly} />
+          <AccountMenu user={user} />
         </header>
         <main onChangeCapture={(event) => {
           if (event.target instanceof HTMLElement) {
@@ -123,7 +125,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
           {(projectRoute || adminProjectRoute || ['/dashboard', '/deployments', '/admin/environments', '/admin/projects'].includes(location.pathname)) && <FrozenBanner projectId={project?.id} />}
           {projects.isError && !projectOffline ? <ErrorBanner error={projects.error} /> : projects.isPending
             ? <PageState state="loading" message="Đang tải dự án…" />
-            : (!projectOffline || projects.data) && <Outlet key={project?.id} context={{ user, project } satisfies Workspace} />}
+            : (!projectOffline || projects.data) && <Outlet key={project?.id} context={{ user, project, readOnly } satisfies Workspace} />}
         </main>
       </div>
     </div>

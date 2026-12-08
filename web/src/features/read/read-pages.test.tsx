@@ -140,11 +140,28 @@ it('paginates receipt archives and renders the untruncated counter and signature
 it('shows the exact installed hash only for a successful deployment', async () => {
   const failedHash = 'de'.repeat(32)
   server.use(http.get('/api/projects/:id/history', () => HttpResponse.json({
-    requests: [], approvals: [], revocations: [],
+    requests: [requests[2]], approvals: [], revocations: [],
     deployments: [installedJob, { ...installedJob, id: 'failed-job', status: 'FAILED', installed_sha256: failedHash }],
   })))
   show(<HistoryPage projectId={project.id} />)
   expect(await screen.findByTitle(installedJob.installed_sha256!)).toBeVisible()
   expect(screen.getByText('Thất bại')).toBeVisible()
   expect(screen.queryByTitle(failedHash)).not.toBeInTheDocument()
+})
+
+it('filters project history by device, release action, and event date', async () => {
+  const rollback = { ...requests[1], device_id: 'rollback-device', action: 'ROLLBACK', reason: 'Rollback fixture' }
+  server.use(http.get('/api/projects/:id/history', () => HttpResponse.json({
+    requests: [requests[0], rollback], approvals: [], deployments: [], revocations: [],
+  })))
+  show(<HistoryPage projectId={project.id} />)
+  expect(await screen.findByRole('link', { name: rollback.reason })).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Thiết bị'), { target: { value: rollback.device_id } })
+  expect(screen.queryByRole('link', { name: requests[0].reason })).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'RELEASE' } })
+  expect(screen.getByText('Không có sự kiện khớp bộ lọc.')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'ROLLBACK' } })
+  expect(screen.getByRole('link', { name: rollback.reason })).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2000-01-01' } })
+  expect(screen.getByText('Không có sự kiện khớp bộ lọc.')).toBeVisible()
 })

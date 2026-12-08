@@ -79,8 +79,10 @@ test('approver claims quota, signs, prepares and polls the mock runner to succes
   const fixtureUrl = new URL('../../backend/tests/fixtures/apk/fixtures.json', import.meta.url)
   const fixtures = JSON.parse(await readFile(fixtureUrl, 'utf8')) as { version_name: string; sha256: string }[]
   const sha = fixtures.find(({ version_name }) => version_name === '1.1.0')!.sha256
-  const row = page.getByRole('region', { name: 'Lịch sử triển khai' }).getByRole('row').filter({ hasText: jobId })
-  await expect(row.getByTitle(sha)).toBeVisible()
+  const timeline = page.getByRole('region', { name: 'Dòng thời gian phát hành' })
+  const requestHistory = timeline.getByRole('article').filter({ has: page.getByRole('heading', { name: reason }) })
+  await expect(requestHistory.getByRole('link', { name: 'Chuẩn bị triển khai' })).toHaveAttribute('href', new RegExp('/deployments/' + jobId))
+  await expect(requestHistory.getByTitle(sha)).toBeVisible()
 })
 
 test('personal card reconciles receipts and ends the session after a confirmed PIN change', async ({ page }) => {

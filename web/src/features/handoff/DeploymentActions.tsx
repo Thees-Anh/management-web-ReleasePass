@@ -184,7 +184,7 @@ export function DeploymentDetail({ id, user, projectId, deviceId, standalone = f
           <HashText hash={apk.sha256} label="SHA-256 APK" />
         </>}</QueryView>}</QueryView>
       </section>
-      {request && <QueryView query={verification}>{(result) => <VerificationResult title="Kiểm chứng" result={result} />}</QueryView>}
+      {request && <QueryView query={verification}>{(result) => <VerificationResult title="Kiểm chứng" result={result} user={user} />}</QueryView>}
       <section className="panel space-y-2">
         <h2 className="section-title">Xác nhận</h2>
         <p>Người chuẩn bị: {item.prepared_by === user.id ? user.username

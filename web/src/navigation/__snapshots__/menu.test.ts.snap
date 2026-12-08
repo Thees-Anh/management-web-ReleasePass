@@ -17,6 +17,7 @@ exports[`builds the menu for admin in project 0 1`] = `
       "/admin/quota-grants",
       "/admin/environments",
       "/admin/audit",
+      "/admin/diagnostics",
     ],
   ],
   [
@@ -46,6 +47,7 @@ exports[`builds the menu for admin_appr in project 0 1`] = `
       "/admin/quota-grants",
       "/admin/environments",
       "/admin/audit",
+      "/admin/diagnostics",
     ],
   ],
   [

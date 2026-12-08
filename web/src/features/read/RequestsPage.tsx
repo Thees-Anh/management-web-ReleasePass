@@ -12,16 +12,17 @@ import { useProjectMembers } from './useProjectMembers'
 const pageSize = 25
 
 export function RequestsPage({ projectId, projectName = projectId, user }: { projectId: string; projectName?: string; user?: Me }) {
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
   const artifactId = search.get('artifact') ?? undefined
-  const [status, setStatus] = useState('')
+  const statuses = search.getAll('status')
+  const mine = search.get('mine') === 'true'
   const [term, setTerm] = useState('')
   const [q, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const name = useProjectMembers(projectId)
   const requests = useQuery({
-    queryKey: ['release-requests', projectId, 'page', status, q, offset],
-    queryFn: ({ signal }) => developerApi.requests(projectId, status, q, offset, pageSize, signal),
+    queryKey: ['release-requests', projectId, 'page', statuses, mine, q, offset],
+    queryFn: ({ signal }) => developerApi.requests(projectId, statuses, q, offset, pageSize, signal, mine),
   })
 
   return <ReadPage title="Yêu cầu phát hành" subtitle={projectName}>
@@ -29,8 +30,25 @@ export function RequestsPage({ projectId, projectName = projectId, user }: { pro
       <CreateRequest key={artifactId ?? projectId} projectId={projectId} projectName={projectName} user={user} artifactId={artifactId} />}
     <section className="panel space-y-4">
       <div className="flex flex-wrap items-end gap-3">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={mine} onChange={(event) => {
+          const next = new URLSearchParams(search)
+          if (event.target.checked) next.set('mine', 'true')
+          else next.delete('mine')
+          setOffset(0)
+          setSearch(next)
+        }} /> Do tôi tạo</label>
         <label className="block space-y-1 text-sm font-medium">Trạng thái
-          <select className="read-select" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
+          <select className="read-select" value={statuses.length > 1 ? 'pending' : statuses[0] ?? ''} onChange={(event) => {
+            const next = new URLSearchParams(search)
+            next.delete('status')
+            if (event.target.value === 'pending') {
+              next.append('status', 'PENDING_APPROVAL')
+              next.append('status', 'PARTIALLY_APPROVED')
+            } else if (event.target.value) next.set('status', event.target.value)
+            setOffset(0)
+            setSearch(next)
+          }}>
+            <option value="pending">Đang chờ duyệt (kể cả đã ký một phần)</option>
             <option value="">Tất cả</option>
             {Object.entries(requestLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>

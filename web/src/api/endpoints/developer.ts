@@ -8,9 +8,12 @@ import type { Artifact } from '@/types/phase-two'
 export type RequestAction = 'submit' | 'withdraw' | 'resubmit'
 
 export const developerApi = {
-  requests: (projectId: string, status: string, q: string, offset: number, limit: number, signal: AbortSignal) => {
+  requests: (projectId: string, status: string | string[], q: string, offset: number, limit: number, signal: AbortSignal, mine = false) => {
     const filters = new URLSearchParams({ project_id: projectId, offset: String(offset), limit: String(limit) })
-    if (status) filters.set('status', status)
+    for (const value of typeof status === 'string' ? [status] : status) {
+      if (value) filters.append('status', value)
+    }
+    if (mine) filters.set('mine', 'true')
     if (q) filters.set('q', q)
     return apiJson<components['schemas']['ReleasePage']>('/v2/release-requests?' + filters, { signal })
   },
