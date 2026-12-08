@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { features } from '@/config/features'
 import { Smartphone } from 'lucide-react'
 import { readApi } from '@/api/endpoints/phase-two'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, StatusBadge } from '@/components/ReadUI'
@@ -24,9 +26,10 @@ function Expiry({ label, expires, status, threshold, active }: {
   </div>
 }
 
-export function MyCardPage({ userId }: { userId: string }) {
+export function MyCardPage({ userId, changePin = false }: { userId: string; changePin?: boolean }) {
   const cards = useQuery({ queryKey: ['cards'], queryFn: ({ signal }) => readApi.cards(signal) })
-  return <ReadPage title="Thẻ của tôi">
+  return <ReadPage title={changePin ? "Đổi PIN" : "Thẻ của tôi"}>
+    {!changePin && features.profileV3 && <Link className="read-link" to="/my-profile">Hồ sơ thẻ</Link>}
     <QueryView query={cards}>{(items) => {
       const owned = items.filter((card) => card.owner_id === userId)
       if (owned.length === 0) return <section className="panel"><EmptyState>Bạn chưa có thẻ.</EmptyState></section>
@@ -48,7 +51,7 @@ export function MyCardPage({ userId }: { userId: string }) {
     }}</QueryView>
     <div className="panel flex items-start gap-3">
       <Smartphone aria-hidden="true" className="shrink-0 text-accent-strong" size={20} />
-      <p>Mở ứng dụng ReleasePass bằng tài khoản này để quản lý thẻ và PIN. Kiểm tra hạn khóa ký và PIN trước khi ký duyệt.</p>
+      <p>{changePin ? "Mở ứng dụng ReleasePass bằng tài khoản này và chọn Đổi PIN." : "Mở ứng dụng ReleasePass bằng tài khoản này để quản lý thẻ và PIN. Kiểm tra hạn khóa ký và PIN trước khi ký duyệt."}</p>
     </div>
   </ReadPage>
 }

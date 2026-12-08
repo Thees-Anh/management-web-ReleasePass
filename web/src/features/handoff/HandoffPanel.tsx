@@ -19,7 +19,7 @@ export function HandoffPanel({ kind, id, username, onClose, simulate = true, req
   kind: HandoffKind; id: string; username: string; onClose?: () => void; simulate?: boolean; requiresComparison?: boolean; children?: ReactNode
 }) {
   const { title, label, instruction } = content[kind]
-  return <section className="panel space-y-4 border-[#e4d3bc]" aria-label={title}>
+  return <section className="panel space-y-4 border-border" aria-label={title}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="section-title"><Smartphone aria-hidden="true" size={20} /> {title}</h2>
       {onClose && <button type="button" className="read-button" onClick={onClose}>Đóng hướng dẫn</button>}

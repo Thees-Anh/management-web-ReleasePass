@@ -41,6 +41,7 @@ async function login(page: Page, username: string) {
 }
 
 async function switchAccount(page: Page, username: string) {
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await login(page, username)
@@ -53,7 +54,7 @@ function nav(page: Page, name: string) {
 async function setup(request: APIRequestContext) {
   const admin = await token(request, 'admin')
   const developer = await token(request, 'dev1')
-  const operator = await token(request, 'op1')
+  const preparer = await token(request, 'appr2')
   const projects = await api<Schema['ProjectView'][]>(request, '/projects', admin)
   const project = projects.find(({ name }) => name === 'P1-Demo')!
   const fixture = (JSON.parse(await readFile(new URL('fixtures.json', fixtureDir), 'utf8')) as
@@ -76,7 +77,7 @@ async function setup(request: APIRequestContext) {
   const card = (await api<Schema['CardView'][]>(request, '/cards', admin))
     .find(({ owner_id, status }) => owner_id === approver.id && status === 'ACTIVE')
     ?? simulate<Schema['CardView']>({ action: 'enroll', username: 'admin', owner_id: approver.id })
-  return { admin, developer, operator, project, environment, device, fixture, users, approver, card }
+  return { admin, developer, preparer, project, environment, device, fixture, users, approver, card }
 }
 
 async function sign(request: APIRequestContext, data: Awaited<ReturnType<typeof setup>>,
@@ -113,7 +114,7 @@ test('uploads, submits, observes a simulator signature and deploys through the r
   await sign(request, data, release)
   await expect(page.getByText('Đã duyệt', { exact: true })).toBeVisible({ timeout: 20000 })
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   const form = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
   await form.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: reason })
@@ -128,29 +129,29 @@ test('uploads, submits, observes a simulator signature and deploys through the r
     data.admin, 'POST', { expected_version: bound.version })
 
   const other = await api<Schema['UserView']>(request, '/users', data.admin, 'POST', {
-    username: 'op-other-' + randomUUID(), password,
+    username: 'appr-other-' + randomUUID(), password,
   })
   await api(request, '/projects/' + data.project.id + '/members', data.admin, 'POST', {
-    user_id: other.id, role: 'OPERATOR',
+    user_id: other.id, role: 'APPROVER',
   })
   const wrong = await request.post('/api/runner/jobs/' + jobId + '/commit', { headers: {
     Authorization: 'Bearer ' + await token(request, other.username),
     'X-Runner-Token': runner.token, 'Idempotency-Key': randomUUID(),
   } })
   expect(wrong.status()).toBe(403)
-  expect((await wrong.json()).error.code).toBe('FORBIDDEN')
+  expect((await wrong.json()).error.code).toBe('PREPARER_MISMATCH')
 
-  simulate({ action: 'run', username: 'op1', deployment_id: jobId, runner_token: runner.token })
+  simulate({ action: 'run', username: 'appr2', deployment_id: jobId, runner_token: runner.token })
   const detail = page.getByRole('region', { name: 'Chi tiết triển khai' })
   await expect(detail.getByText('Thành công', { exact: true })).toBeVisible({ timeout: 20000 })
-  await nav(page, 'Lịch sử và rollback').click()
+  await nav(page, 'Lịch sử').click()
   const row = page.getByRole('region', { name: 'Lịch sử triển khai' }).getByRole('row').filter({ hasText: jobId })
   await expect(row.getByTitle(data.fixture.sha256)).toBeVisible()
 })
 
 test('backend rejects self approval, frozen prepare, and partial quorum', async ({ request }) => {
   const data = await setup(request)
-  const { admin, developer, operator, project, environment, device, fixture, users, approver } = data
+  const { admin, developer, preparer, project, environment, device, fixture, users, approver } = data
   const artifact = await api<Schema['ArtifactView']>(request, '/artifacts?project_id=' + project.id,
     developer, 'POST', await readFile(apk), 'application/octet-stream')
   expect(artifact.sha256).toBe(fixture.sha256)
@@ -171,7 +172,7 @@ test('backend rejects self approval, frozen prepare, and partial quorum', async 
   const control = await api<Schema['ReleaseControlView']>(request, projectPath + '/release-control', admin)
   const frozen = await api<Schema['ReleaseControlView']>(request, projectPath + '/freeze', admin, 'POST',
     { expected_version: control.version, reason: 'Playwright freeze' })
-  const prepareHeaders = { Authorization: 'Bearer ' + operator, 'Idempotency-Key': randomUUID() }
+  const prepareHeaders = { Authorization: 'Bearer ' + preparer, 'Idempotency-Key': randomUUID() }
   const frozenReply = await request.post('/api/deployments/prepare', { headers: prepareHeaders,
     data: { approval_id: approval.id, runner_id: device.runner_id } })
   expect(frozenReply.status()).toBe(409)
@@ -188,7 +189,7 @@ test('backend rejects self approval, frozen prepare, and partial quorum', async 
   const submitted = await api<Schema['ReleaseView']>(request, '/release-requests/' + dual.id + '/submit', developer, 'POST',
     { revision: dual.revision })
   await sign(request, data, submitted, '/v2')
-  const group = await api<Schema['ApprovalGroupView']>(request, '/release-requests/' + dual.id + '/approval-group', operator)
+  const group = await api<Schema['ApprovalGroupView']>(request, '/release-requests/' + dual.id + '/approval-group', preparer)
   expect(group).toMatchObject({ signed_count: 1, required_count: 2, effective: false })
   const partial = await request.post('/api/v2/deployments/prepare', { headers: prepareHeaders,
     data: { approval_group_id: group.id, runner_id: device.runner_id } })

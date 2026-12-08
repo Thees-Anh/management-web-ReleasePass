@@ -1,0 +1,254 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`builds the menu for admin in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Quản trị",
+    [
+      "/admin/users",
+      "/admin/projects",
+      "/admin/cards",
+      "/admin/quota-grants",
+      "/admin/environments",
+      "/admin/audit",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+      "/deployments",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for admin_appr in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Quản trị",
+    [
+      "/admin/users",
+      "/admin/projects",
+      "/admin/cards",
+      "/admin/quota-grants",
+      "/admin/environments",
+      "/admin/audit",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/approvals/inbox",
+      "/deployments",
+    ],
+  ],
+  [
+    "Thẻ cá nhân",
+    [
+      {
+        "children": [
+          "/my-card/pin",
+          "/my-receipts",
+        ],
+        "to": "/my-card",
+      },
+      "/my-quota",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for appr1 in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/approvals/inbox",
+      "/deployments",
+    ],
+  ],
+  [
+    "Thẻ cá nhân",
+    [
+      {
+        "children": [
+          "/my-card/pin",
+          "/my-receipts",
+        ],
+        "to": "/my-card",
+      },
+      "/my-quota",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for dev_appr in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/artifacts",
+      "/projects/00000000-0000-4000-8000-000000000101/requests",
+      "/approvals/inbox",
+      "/deployments",
+    ],
+  ],
+  [
+    "Thẻ cá nhân",
+    [
+      {
+        "children": [
+          "/my-card/pin",
+          "/my-receipts",
+        ],
+        "to": "/my-card",
+      },
+      "/my-quota",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for dev1 in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/artifacts",
+      "/projects/00000000-0000-4000-8000-000000000101/requests",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+      "/deployments",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for multi1 in project 0 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/artifacts",
+      "/projects/00000000-0000-4000-8000-000000000101/requests",
+    ],
+  ],
+  [
+    "Thẻ cá nhân",
+    [
+      {
+        "children": [
+          "/my-card/pin",
+          "/my-receipts",
+        ],
+        "to": "/my-card",
+      },
+      "/my-quota",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000101/history",
+      "/deployments",
+    ],
+  ],
+]
+`;
+
+exports[`builds the menu for multi1 in project 1 1`] = `
+[
+  [
+    "Chung",
+    [
+      "/dashboard",
+    ],
+  ],
+  [
+    "Phát hành",
+    [
+      "/approvals/inbox",
+      "/deployments",
+    ],
+  ],
+  [
+    "Thẻ cá nhân",
+    [
+      {
+        "children": [
+          "/my-card/pin",
+          "/my-receipts",
+        ],
+        "to": "/my-card",
+      },
+      "/my-quota",
+    ],
+  ],
+  [
+    "Tra cứu",
+    [
+      "/projects/00000000-0000-4000-8000-000000000102/history",
+    ],
+  ],
+]
+`;

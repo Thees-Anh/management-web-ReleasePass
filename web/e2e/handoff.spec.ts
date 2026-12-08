@@ -9,6 +9,7 @@ async function login(page: Page, username: string) {
 }
 
 async function switchAccount(page: Page, username: string) {
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await login(page, username)
@@ -18,7 +19,7 @@ function nav(page: Page, name: string) {
   return page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name, exact: true })
 }
 
-test('developer creates, assigned approver signs, and operator prepares and polls to success', async ({ page }) => {
+test('developer creates, assigned approver signs, and preparer prepares and polls to success', async ({ page }) => {
   test.setTimeout(60_000)
   const reason = 'Phát hành thử qua app'
   await page.goto('/')
@@ -36,16 +37,16 @@ test('developer creates, assigned approver signs, and operator prepares and poll
   await expect(page.getByText('Chờ duyệt', { exact: true })).toBeVisible()
 
   await switchAccount(page, 'appr2')
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await expect(page.getByText('Chưa có yêu cầu chờ bạn duyệt.')).toBeVisible()
-  await nav(page, 'Yêu cầu phát hành').click()
+  await nav(page, 'Lịch sử').click()
   await page.getByRole('link', { name: reason }).click()
   await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ký duyệt trên app' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Từ chối', exact: true })).toHaveCount(0)
 
   await switchAccount(page, 'appr1')
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await page.getByRole('link', { name: reason }).click()
   await page.getByRole('button', { name: 'Ký duyệt trên app' }).click()
   const sign = page.getByRole('region', { name: 'Ký duyệt trên app' })
@@ -55,24 +56,24 @@ test('developer creates, assigned approver signs, and operator prepares and poll
   await expect(page.getByRole('region', { name: 'Lượt duyệt' }).getByText('Đã cấp')).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Đã duyệt', { exact: true })).toBeVisible()
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
   await prepare.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: reason })
   await prepare.getByLabel('Runner').selectOption({ index: 1 })
   await prepare.getByRole('button', { name: 'Chuẩn bị' }).click()
   const run = page.getByRole('region', { name: 'Chạy triển khai trên app' })
-  await expect(run.getByText('op1', { exact: true })).toBeVisible()
+  await expect(run.getByText('appr2', { exact: true })).toBeVisible()
   const jobId = await run.locator('code').textContent()
   await expect(run.getByRole('button', { name: 'Sao chép mã triển khai' })).toBeVisible()
 
   await switchAccount(page, 'admin')
-  await nav(page, 'Triển khai').click()
+  await nav(page, 'Giám sát triển khai').click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
   await expect(page.getByRole('region', { name: 'Chi tiết triển khai' }).getByText('Đã chuẩn bị')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Chạy triển khai trên app' })).toHaveCount(0)
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
   await run.getByRole('button', { name: 'Mô phỏng app triển khai' }).click()
@@ -80,7 +81,7 @@ test('developer creates, assigned approver signs, and operator prepares and poll
   await expect(detail.getByText('Đang triển khai', { exact: true })).toBeVisible({ timeout: 12000 })
   await expect(detail.getByText('Thành công')).toBeVisible({ timeout: 15000 })
   await expect(prepare.getByText('Thiết bị chưa có lượt duyệt còn hiệu lực.')).toBeVisible()
-  await nav(page, 'Lịch sử và rollback').click()
+  await nav(page, 'Lịch sử').click()
   const fixtureUrl = new URL('../../backend/tests/fixtures/apk/fixtures.json', import.meta.url)
   const fixtures = JSON.parse(await readFile(fixtureUrl, 'utf8')) as { version_name: string; sha256: string }[]
   const sha = fixtures.find(({ version_name }) => version_name === '1.1.0')!.sha256
@@ -91,7 +92,7 @@ test('developer creates, assigned approver signs, and operator prepares and poll
 test('requires a rejection reason and excludes consumed approvals from prepare', async ({ page }) => {
   await page.goto('/')
   await login(page, 'appr1')
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await page.getByRole('link', { name: 'Bản phát hành staging' }).click()
   await page.getByRole('button', { name: 'Từ chối', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Từ chối yêu cầu' })
@@ -102,7 +103,7 @@ test('requires a rejection reason and excludes consumed approvals from prepare',
   await expect(page.getByText('Từ chối', { exact: true })).toBeVisible()
 
   const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   const { token } = await (await loginResponse).json() as { token: string }
   await nav(page, 'Triển khai').click()
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
@@ -123,14 +124,14 @@ test('admin revokes approval with a reason and can lock a started deployment for
   test.setTimeout(75_000)
   await page.goto('/')
   await login(page, 'appr1')
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await page.getByRole('link', { name: 'Bản phát hành staging' }).click()
   await page.getByRole('button', { name: 'Ký duyệt trên app' }).click()
   await page.getByRole('button', { name: 'Mô phỏng app ký duyệt' }).click()
   await expect(page.getByText('Đã duyệt', { exact: true })).toBeVisible({ timeout: 15000 })
 
   await switchAccount(page, 'admin')
-  await nav(page, 'Yêu cầu phát hành').click()
+  await nav(page, 'Lịch sử').click()
   await page.getByRole('link', { name: 'Bản phát hành staging' }).click()
   await page.getByRole('button', { name: 'Hủy duyệt khẩn cấp' }).click()
   const revoke = page.getByRole('dialog', { name: 'Hủy duyệt khẩn cấp' })
@@ -147,13 +148,13 @@ test('admin revokes approval with a reason and can lock a started deployment for
   await expect(page.getByText('Revision 2')).toBeVisible()
 
   await switchAccount(page, 'appr1')
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await page.getByRole('link', { name: 'Bản phát hành staging' }).click()
   await page.getByRole('button', { name: 'Ký duyệt trên app' }).click()
   await page.getByRole('button', { name: 'Mô phỏng app ký duyệt' }).click()
   await expect(page.getByText('Đã duyệt', { exact: true })).toBeVisible({ timeout: 15000 })
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
   await prepare.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: 'Bản phát hành staging' })
@@ -165,7 +166,7 @@ test('admin revokes approval with a reason and can lock a started deployment for
   await expect(run.getByText('Đã gửi mô phỏng. Đang chờ API cập nhật.')).toBeVisible()
 
   await switchAccount(page, 'admin')
-  await nav(page, 'Triển khai').click()
+  await nav(page, 'Giám sát triển khai').click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId!)
   await page.getByRole('button', { name: 'Đánh dấu chưa rõ kết quả' }).click()
   const mark = page.getByRole('dialog', { name: 'Đánh dấu chưa rõ kết quả' })
@@ -173,7 +174,7 @@ test('admin revokes approval with a reason and can lock a started deployment for
   await mark.getByRole('button', { name: 'Xác nhận đánh dấu' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Thiết bị đang khóa' })).toContainText(jobId!)
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   await expect(page.getByRole('alert').filter({ hasText: 'Thiết bị đang khóa' })).toBeVisible()
   await expect(page.getByRole('form', { name: 'Chuẩn bị triển khai' })).toHaveCount(0)

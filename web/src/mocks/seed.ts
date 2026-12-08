@@ -11,11 +11,32 @@ export const projects: Project[] = [
 ]
 const [first, second] = projects
 
+const readActions = ['project.read', 'history.export'] as const
+const roleActions: Record<Role, Me['system_capabilities']> = {
+  DEVELOPER: ['artifact.upload', 'artifact.archive_own', 'request.manage_own'],
+  APPROVER: ['request.review', 'deployment.prepare', 'deployment.run_own'],
+}
+
+export function refreshAccess(user: Me) {
+  user.system_capabilities = user.is_admin && user.active ? [
+    'admin.users', 'admin.projects', 'admin.environments', 'admin.cards', 'admin.quota',
+    'admin.release_control', 'admin.audit', 'admin.emergency_revoke', 'admin.mark_unknown',
+  ] : []
+  user.projects = projects.flatMap((project) => {
+    const roles = user.memberships.filter((item) => item.project_id === project.id).map((item) => item.role)
+    if (!user.is_admin && !roles.length) return []
+    return [{ project_id: project.id, project_name: project.name, roles,
+      capabilities: user.active ? [...new Set([...readActions, ...roles.flatMap((role) => roleActions[role])])] : [] }]
+  })
+  return user
+}
+
 function mockUser(index: number, username: string, is_admin: boolean, roles: [Project, Role][]): Me {
-  return {
+  return refreshAccess({
+    projects: [], system_capabilities: [],
     id: id(index), username, active: true, is_admin,
     memberships: roles.map(([project, role]) => ({ project_id: project.id, project_name: project.name, role })),
-  }
+  })
 }
 
 export const accounts = [
@@ -23,12 +44,11 @@ export const accounts = [
   mockUser(2, 'dev1', false, [[first, 'DEVELOPER']]),
   mockUser(3, 'appr1', false, [[first, 'APPROVER']]),
   mockUser(4, 'appr2', false, [[first, 'APPROVER']]),
-  mockUser(5, 'op1', false, [[first, 'OPERATOR']]),
-  mockUser(6, 'aud1', false, [[first, 'AUDITOR']]),
+  mockUser(5, 'dev_appr', false, [[first, 'DEVELOPER'], [first, 'APPROVER']]),
   mockUser(7, 'multi1', false, [[first, 'DEVELOPER'], [second, 'APPROVER']]),
   mockUser(8, 'admin_appr', true, [[first, 'APPROVER']]),
 ]
-export const mockPassword = 'releasepass-demo'
+export const mockPassword = import.meta.env.VITE_DEV_SEED_PASSWORD || 'releasepass-demo'
 
 export const environments: Environment[] = projects.map((project, i) => ({
   id: id(201 + i), project_id: project.id, name: 'staging',
@@ -62,7 +82,7 @@ export const requests: ReleaseRequest[] = [
 
 export const installedJob: Job = {
   id: id(801), request_id: requests[2].id, approval_id: id(802), device_id: devices[0].id,
-  runner_id: id(401), prepared_by: accounts[4].id, status: 'SUCCEEDED', installed_sha256: baseline.artifact.sha256,
+  runner_id: id(401), prepared_by: accounts[3].id, status: 'SUCCEEDED', installed_sha256: baseline.artifact.sha256,
   observed_version_code: '1', prepared_at: now - 120, started_at: now - 90, finished_at: now - 30, reason: null,
 }
 export const cards: Card[] = accounts.filter((account) => account.memberships.some(({ role }) => role === 'APPROVER'))

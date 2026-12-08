@@ -4,11 +4,11 @@ import { controlHandlers, freezeError } from './control-handlers'
 import { comparisonFor, descriptorFor, signedDescriptors } from './evidence-handlers'
 import { approverIds, beginRound, controlFor, currentDeployment, groupFor, requiredFor } from './release-state'
 import { signQuotaError, spendQuota } from './quota-handlers'
-import { isAssignedApprover } from '@/auth/permissions'
+import { hasProjectCapability, isAssignedApprover } from '@/auth/permissions'
 import { evidenceHandlers } from './evidence-handlers'
 import { quotaHandlers, simulateGrant } from './quota-handlers'
 import { extendedHandlers } from './extended-handlers'
-import { adminHandlers, apkPolicies, cardDetailHandler, checkPassword } from './admin-handlers'
+import { adminHandlers, apkPolicies, cardDetailHandler, checkPassword, storePassword } from './admin-handlers'
 import { authenticated, canRead, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions, token } from './http'
 import type { ApprovalRecord } from '@/types/phase-two'
 import { http, HttpResponse } from 'msw'
@@ -58,6 +58,26 @@ export const handlers = [
     sessions.set(sessionToken, { user, expires })
     return HttpResponse.json({ token: sessionToken, expires_at: expires }, { headers: responseHeaders(request) })
   }),
+  http.post('/api/auth/change-password', ({ request }) => authenticated(request, (user) =>
+    mutation(request, user, 'auth.change_password', async (bytes) => {
+      const schema = z.object({ current_password: z.string().min(1).max(1024), new_password: z.string().min(10).max(1024) }).strict()
+      const payload = schema.safeParse(readableJson(bytes))
+      if (!payload.success) return invalidFields(request, payload.error)
+      const { current_password: current, new_password: next } = payload.data
+      const recent = (attempts.get(user.username) ?? []).filter((at) => at + 900 > now())
+      if (recent.length >= 5) return failure(request, 429, 'LOGIN_RATE_LIMITED', 'Thử lại sau.', { 'Retry-After': String(recent[0] + 900 - now()) })
+      if (!(await checkPassword(user.id, current, mockPassword))) {
+        attempts.set(user.username, [...recent, now()])
+        return failure(request, 400, 'PASSWORD_INVALID', 'Mật khẩu hiện tại không đúng.')
+      }
+      if (current === next) return invalidField(request, 'new_password', 'Mật khẩu mới phải khác mật khẩu hiện tại.')
+      await storePassword(user.id, next)
+      attempts.delete(user.username)
+      for (const [key, session] of sessions) {
+        if (session.user.id === user.id && key !== token(request)) sessions.delete(key)
+      }
+      return new HttpResponse(null, { status: 204, headers: responseHeaders(request) })
+    }))),
   http.post('/api/auth/logout', ({ request }) => authenticated(request, () => {
     sessions.delete(token(request))
     return new HttpResponse(null, { status: 204, headers: responseHeaders(request) })
@@ -442,7 +462,8 @@ function rejectRequest(request: Request, id: string) {
     const index = requests.findIndex((item) => item.id === id)
     const item = requests[index]
     if (!item || !canRead(user, item.project_id)) return failure(request, 403, 'FORBIDDEN', 'Không có quyền đọc yêu cầu.')
-    if (item.requester_id === user.id || !isAssignedApprover(user, item) || !hasProjectRole(user, item.project_id, 'APPROVER')) {
+    if (item.requester_id === user.id) return failure(request, 403, 'SELF_APPROVAL_FORBIDDEN', 'Không thể tự duyệt.')
+    if (!isAssignedApprover(user, item) || !hasProjectRole(user, item.project_id, 'APPROVER')) {
       return failure(request, 403, 'APPROVER_MISMATCH', 'Chỉ người duyệt được chỉ định mới có thể từ chối.')
     }
     if (item.revision !== result.data.revision) return revisionConflict(request)
@@ -472,7 +493,8 @@ function prepareDeployment(request: Request, v2 = false) {
     const approval = 'approval_id' in data ? approvals.find((item) => item.id === data.approval_id) : undefined
     const item = requests.find((entry) => groupId ? groupFor(entry)?.id === groupId : entry.id === approval?.request_id)
     if (!item) return failure(request, groupId ? 409 : 403, groupId ? 'APPROVAL_GROUP_INVALID' : 'FORBIDDEN', 'Lượt duyệt không hợp lệ.')
-    if (!hasProjectRole(user, item.project_id, 'OPERATOR')) return failure(request, 403, 'FORBIDDEN', 'Cần vai trò Operator.')
+    if (!hasProjectCapability(user, item.project_id, 'deployment.prepare')) return failure(request, 403, 'FORBIDDEN', 'Cần quyền chuẩn bị triển khai.')
+    if (item.requester_id === user.id) return failure(request, 403, 'SELF_DEPLOY_FORBIDDEN', 'Không thể triển khai yêu cầu do mình tạo.')
     const frozen = freezeError(request, item.project_id)
     if (frozen) return frozen
     const group = groupFor(item)
@@ -574,6 +596,7 @@ async function simulateSign(request: Request, user: Me, id: string) {
   const item = requests.find((entry) => entry.id === id)
   const card = cards.find((entry) => entry.owner_id === user.id && entry.status === 'ACTIVE')
   if (!item) return failure(request, 403, 'APPROVER_MISMATCH', 'Cần đúng người được chỉ định.')
+  if (item.requester_id === user.id) return failure(request, 403, 'SELF_APPROVAL_FORBIDDEN', 'Không thể tự duyệt.')
   const frozen = freezeError(request, item.project_id)
   if (frozen) return frozen
   if (!canSign(user, item)) return failure(request, 403, 'APPROVER_MISMATCH', 'Cần đúng người được chỉ định.')
@@ -631,9 +654,10 @@ async function simulateSign(request: Request, user: Me, id: string) {
 function simulateRun(request: Request, user: Me, id: string) {
   const job = jobs.find((item) => item.id === id)
   const item = requestFor(job)
-  if (!job || !item || job.prepared_by !== user.id || !hasProjectRole(user, item.project_id, 'OPERATOR')) {
-    return failure(request, 403, 'FORBIDDEN', 'Chỉ Operator đã chuẩn bị mới thực hiện lượt triển khai này.')
-  }
+  if (!job || !item) return failure(request, 403, 'FORBIDDEN', 'Không tìm thấy lượt triển khai trong phạm vi truy cập.')
+  if (job.prepared_by !== user.id) return failure(request, 403, 'PREPARER_MISMATCH', 'Cần đúng người đã chuẩn bị.')
+  if (!hasProjectCapability(user, item.project_id, 'deployment.run_own')) return failure(request, 403, 'FORBIDDEN', 'Cần quyền chạy triển khai.')
+  if (item.requester_id === user.id) return failure(request, 403, 'SELF_DEPLOY_FORBIDDEN', 'Không thể triển khai yêu cầu do mình tạo.')
   const frozen = freezeError(request, item.project_id)
   if (frozen) return frozen
   if (job.status !== 'PREPARED') return failure(request, 409, 'INVALID_STATE', 'Lượt triển khai không còn ở trạng thái đã chuẩn bị.')

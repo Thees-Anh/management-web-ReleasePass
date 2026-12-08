@@ -11,6 +11,7 @@ function nav(page: Page, name: string) {
   return page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name, exact: true })
 }
 async function switchAccount(page: Page, username: string) {
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await login(page, username)
 }
@@ -20,14 +21,17 @@ test('phase6 profile uses an authenticated blob and reports a legacy card', asyn
   await login(page, 'appr1')
   const image = page.getByRole('img', { name: 'Ảnh hồ sơ đã đồng bộ' })
   const photo = page.waitForRequest((request) => request.url().endsWith('/api/me/profile/photo'))
-  await nav(page, 'Hồ sơ').click()
+  await nav(page, 'Thẻ của tôi').click()
+  await page.getByRole('link', { name: 'Hồ sơ thẻ' }).click()
   await expect(page.getByText('Bản đã đồng bộ')).toBeVisible()
   await expect(page.getByText('Người kiểm duyệt')).toBeVisible()
   await expect(image).toHaveAttribute('src', /^blob:/)
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
   expect((await (await photo).allHeaders()).authorization).toMatch(/^Bearer /)
   await switchAccount(page, 'multi1')
-  await nav(page, 'Hồ sơ').click()
+  await page.getByRole('combobox', { name: 'Dự án', exact: true }).selectOption({ label: 'P2-Other · Approver' })
+  await nav(page, 'Thẻ của tôi').click()
+  await page.getByRole('link', { name: 'Hồ sơ thẻ' }).click()
   await expect(page.getByRole('alert').getByText('Thẻ cần được nâng cấp.')).toBeVisible()
 })
 
@@ -94,12 +98,12 @@ test('phase6 comparison and verification display independent API checks and reje
 })
 
 async function releaseControl(page: Page) {
-  await nav(page, 'Dự án và phân quyền').click()
+  await nav(page, 'Dự án & thành viên').click()
   await page.getByRole('link', { name: 'Chính sách duyệt và khóa dự án' }).click()
 }
 
 async function signDual(page: Page, reason: string) {
-  await nav(page, 'Hàng chờ duyệt').click()
+  await nav(page, 'Chờ duyệt').click()
   await page.getByRole('link', { name: reason }).click()
   await page.getByRole('button', { name: 'Ký duyệt trên app' }).click()
   const panel = page.getByRole('region', { name: 'Ký duyệt trên app' })
@@ -138,7 +142,7 @@ test('phase6 quorum requires two independent approvers and prepares with the gro
   await signDual(page, reason)
   await expect(page.getByText('1/2 người đã ký')).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Duyệt một phần', { exact: true })).toBeVisible()
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   await expect(page.getByText('Nhóm duyệt chưa đủ chữ ký hoặc đã mất hiệu lực.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Chuẩn bị', exact: true })).toBeDisabled()
@@ -148,7 +152,7 @@ test('phase6 quorum requires two independent approvers and prepares with the gro
   await expect(page.getByText('2/2 người đã ký')).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Nhóm duyệt còn hiệu lực')).toBeVisible()
 
-  await switchAccount(page, 'op1')
+  await switchAccount(page, 'appr2')
   await nav(page, 'Triển khai').click()
   const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
   await prepare.getByLabel('Lượt duyệt còn hiệu lực').selectOption({ label: reason })
@@ -167,7 +171,7 @@ test('phase6 quorum requires two independent approvers and prepares with the gro
   await freeze.getByLabel('Lý do').fill('Dừng nhóm đang chờ triển khai')
   await freeze.getByRole('button', { name: 'Xác nhận' }).click()
   await expect(page.getByText('Dự án đang khóa phát hành', { exact: true })).toBeVisible()
-  await nav(page, 'Triển khai').click()
+  await nav(page, 'Giám sát triển khai').click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId)
   await expect(page.getByRole('region', { name: 'Chi tiết triển khai' }).getByText('Đã hủy', { exact: true })).toBeVisible()
 })

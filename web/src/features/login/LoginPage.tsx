@@ -6,6 +6,8 @@ import { Navigate } from 'react-router-dom'
 import { z } from 'zod'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/auth/session-context'
+import { Button } from '@/components/ui/Button'
+import { PageState } from '@/components/ui/PageState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { MaintenanceBanner } from '@/components/MaintenanceBanner'
 
@@ -61,34 +63,35 @@ export function LoginPage() {
             <ShieldCheck aria-hidden="true" size={24} />
           </span>
           <span className="flex flex-col gap-0.5">
-            <span className="text-lg font-extrabold tracking-[0.14em] text-[#f3efe8]">RELEASEPASS</span>
+            <span className="text-lg font-extrabold tracking-[0.14em] text-white">RELEASEPASS</span>
             <span className="text-[10px] font-semibold tracking-[0.2em] text-sidebar-muted">APK RELEASE CONTROL</span>
           </span>
         </div>
         <div className="max-w-lg space-y-8">
           <div aria-hidden="true" className="relative hidden h-56 sm:block">
-            <div className="absolute top-0 left-16 h-48 w-80 -rotate-6 rounded-2xl border border-[#34312c] bg-[#1f1e1b]" />
-            <div className="absolute top-5 left-0 flex h-50 w-84 flex-col justify-between rounded-2xl border border-[#3a3732] bg-[#23211e] p-6">
+            <div className="absolute top-0 left-16 h-48 w-80 -rotate-6 rounded-2xl border border-text-secondary bg-nav-background" />
+            <div className="absolute top-5 left-0 flex h-50 w-84 flex-col justify-between rounded-2xl border border-text-secondary bg-nav-background p-6">
               <div className="flex items-center justify-between">
                 <span className="h-9 w-12 rounded-lg bg-accent" />
                 <span className="text-[11px] font-bold tracking-[0.16em] text-sidebar-muted">ECDSA P-256</span>
               </div>
-              <span className="font-mono text-lg tracking-[0.18em] text-[#e6e1d8]">•••• •••• ••••</span>
+              <span className="font-mono text-lg tracking-[0.18em] text-surface-subtle">•••• •••• ••••</span>
             </div>
           </div>
           <div>
-            <p className="text-4xl font-extrabold leading-tight tracking-tight text-[#f3efe8] sm:text-5xl">Ký bằng thẻ.<br />Cài đúng một lần.</p>
-            <p className="mt-5 max-w-md text-base leading-relaxed text-[#a8a39a]">Mỗi bản APK cài lên thiết bị đều được Approver ký bằng thẻ của chính mình, Operator chuẩn bị và runner tiêu thụ quyền cài đúng một lần.</p>
+            <p className="text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl">Ký bằng thẻ.<br />Cài đúng một lần.</p>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-sidebar-muted">Mỗi bản APK cài lên thiết bị đều được Approver ký bằng thẻ của chính mình, Approver chuẩn bị và runner tiêu thụ quyền cài đúng một lần.</p>
           </div>
         </div>
         <p className="text-xs text-sidebar-muted">© {new Date().getFullYear()} ReleasePass</p>
       </section>
       <section className="grid place-items-center px-6 py-12 sm:px-10">
         <div className="w-full max-w-sm">
-          <h1 className="text-3xl font-extrabold tracking-tight">Đăng nhập</h1>
+          <h1 className="text-page font-bold">Đăng nhập</h1>
           <p className="mt-2 text-muted-foreground">Dùng tài khoản được Admin cấp cho bạn.</p>
           <div className="mt-5 space-y-3">
             <MaintenanceBanner />
+            {sessionError && <PageState state="expired" />}
             {error && error !== maintenance ? <ErrorBanner error={error} /> : null}
           </div>
           <form onSubmit={(event) => void handleSubmit(submit)(event)} className="mt-5 space-y-5" noValidate>
@@ -107,10 +110,8 @@ export function LoginPage() {
               {errors.password && <p id="password-error" className="mt-1 text-sm text-destructive">{errors.password.message}</p>}
             </div>
             {remaining > 0 && <p role="timer" className="text-sm text-muted-foreground">Thử lại sau {remaining} giây.</p>}
-            <button type="submit" disabled={isSubmitting || remaining > 0 || !!maintenance}
-              className="min-h-12 w-full cursor-pointer rounded-xl bg-primary px-4 font-bold text-primary-foreground hover:bg-[#2c2924] disabled:opacity-60">
-              {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
-            </button>
+            <Button type="submit" disabled={remaining > 0 || !!maintenance} loading={isSubmitting}
+              loadingLabel="Đang đăng nhập…" className="w-full">Đăng nhập</Button>
           </form>
         </div>
       </section>

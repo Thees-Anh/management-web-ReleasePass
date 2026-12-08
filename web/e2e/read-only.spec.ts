@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 
 test('downloads the sample APK and authenticated project CSV', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Tên đăng nhập').fill('aud1')
+  await page.getByLabel('Tên đăng nhập').fill('dev1')
   await page.getByLabel('Mật khẩu').fill('releasepass-demo')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
@@ -21,7 +21,7 @@ test('downloads the sample APK and authenticated project CSV', async ({ page }) 
   expect((await (await apkRequest).allHeaders()).authorization).toMatch(/^Bearer /)
   expect(createHash('sha256').update(await readFile(await apk.path())).digest('hex')).toBe(item.sha256)
 
-  await nav.getByRole('link', { name: 'Lịch sử và rollback' }).click()
+  await nav.getByRole('link', { name: 'Lịch sử' }).click()
   const csvRequest = page.waitForRequest((request) => request.url().endsWith('/history.csv'))
   const csvDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Tải CSV' }).click()

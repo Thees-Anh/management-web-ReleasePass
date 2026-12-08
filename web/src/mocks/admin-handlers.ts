@@ -3,11 +3,11 @@ import { z } from 'zod'
 import type { ApkPolicy, AuditEvent, CardKey, Runner, User } from '@/types/admin'
 import type { Card, Device, Environment, Me, Project } from '@/types/phase-one'
 import { authenticated, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions } from './http'
-import { accounts, cards, devices, environments, jobs, mockArtifacts, projects } from './seed'
+import { accounts, cards, devices, environments, jobs, mockArtifacts, projects, refreshAccess } from './seed'
 
 const text = z.string().trim().min(1, 'Trường này bắt buộc.')
 const nameInput = z.object({ name: text })
-const roleInput = z.enum(['DEVELOPER', 'APPROVER', 'OPERATOR', 'AUDITOR'])
+const roleInput = z.enum(['DEVELOPER', 'APPROVER'])
 const cardDays = z.number().int().min(1).max(365)
 const passwordDigests = new Map<string, { salt: string; hash: string }>()
 const runners: Runner[] = devices.flatMap((device, index) => device.runner_id ? [{
@@ -30,6 +30,12 @@ const audit: AuditEvent[] = [{
 
 function credentialDigest(salt: string, value: string) {
   return digest(new TextEncoder().encode(salt + value).buffer as ArrayBuffer)
+}
+
+export async function storePassword(id: string, value: string) {
+  const salt = crypto.randomUUID()
+  const hash = await credentialDigest(salt, value)
+  passwordDigests.set(id, { salt, hash })
 }
 
 export async function checkPassword(id: string, value: string, seedPassword: string) {
@@ -78,6 +84,7 @@ function membership(request: Request, actor: Me, projectId: string, userId: stri
   if (remove ? current < 0 : current >= 0) return failure(request, 409, 'INVALID_STATE', 'Vai trò đã thay đổi.')
   if (remove) user.memberships.splice(current, 1)
   else user.memberships.push({ project_id: projectId, project_name: project.name, role })
+  refreshAccess(user)
   const headers = recordAudit(request, actor, remove ? 'membership.remove' : 'membership.assign', 'user', userId, projectId, { role })
   if (remove) return new HttpResponse(null, { status: 204, headers })
   return HttpResponse.json({ id: user.id, username: user.username, display_name: null,
@@ -104,7 +111,7 @@ export const adminHandlers = [
       if (accounts.some((item) => item.username === username)) {
         return failure(request, 409, 'INVALID_STATE', 'Tên đăng nhập đã tồn tại.')
       }
-      const user: Me = { id: crypto.randomUUID(), username, active: true, is_admin: false, memberships: [] }
+      const user: Me = { id: crypto.randomUUID(), username, active: true, is_admin: false, memberships: [], projects: [], system_capabilities: [] }
       accounts.push(user)
       passwordDigests.set(user.id, { salt, hash })
       return HttpResponse.json(viewUser(user), { status: 201, headers: recordAudit(request, actor, 'user.create', 'user', user.id, null, { username }) })

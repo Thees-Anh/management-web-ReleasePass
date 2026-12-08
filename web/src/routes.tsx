@@ -9,12 +9,12 @@ import { EnvironmentsPage } from '@/features/admin/EnvironmentsPage'
 import { CardsPage } from '@/features/admin/CardsPage'
 import { AuditPage } from '@/features/admin/AuditPage'
 import { InboxPage } from '@/features/handoff/InboxPage'
-import type { ComponentType } from 'react'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Route, Routes, useOutletContext, useParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import { projectsApi } from '@/api/endpoints/phase-one'
-import { canManageUsers, canReadProject, hasAnyProjectRole } from '@/auth/permissions'
+import { canManageUsers, canReadProject, hasAnyProjectRole, hasProjectCapability, hasSystemCapability } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
 import { useMe } from '@/auth/useMe'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -22,6 +22,7 @@ import { WorkspaceLayout, type Workspace } from '@/components/WorkspaceLayout'
 import { features } from '@/config/features'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { LoginPage } from '@/features/login/LoginPage'
+import { PageState } from '@/components/ui/PageState'
 import { LoadingSkeleton } from '@/components/ReadUI'
 import { ArtifactsPage } from '@/features/read/ArtifactsPage'
 import { RequestsPage } from '@/features/read/RequestsPage'
@@ -31,26 +32,25 @@ import { HistoryPage } from '@/features/read/HistoryPage'
 import { MyCardPage } from '@/features/read/MyCardPage'
 import { MyReceiptsPage } from '@/features/read/MyReceiptsPage'
 
+const UiGallery = import.meta.env.DEV ? lazy(() => import('@/features/dev/UiGallery')) : null
+
 function RequireSession() {
   const { signedIn, logout } = useSession()
   const me = useMe()
   if (!signedIn) return <Navigate to="/login" replace />
-  if (me.isError) return <main className="mx-auto max-w-lg space-y-3 p-6">
+  if (me.isError && (!me.data || !(me.error instanceof ApiError) || me.error.code !== 'BACKEND_UNAVAILABLE')) return <main className="mx-auto max-w-lg space-y-3 p-6">
     <ErrorBanner error={me.error} />
     <button type="button" className="min-h-11 rounded-lg border border-border px-3" onClick={() => void logout()}>Đăng xuất</button>
   </main>
-  if (!me.data) return <main className="p-6" role="status">Đang tải tài khoản…</main>
+  if (!me.data) return <main className="p-6"><PageState state="loading" message="Đang tải tài khoản…" /></main>
   if (!me.data.active) return <Forbidden />
   return <WorkspaceLayout user={me.data} />
 }
 
 function Forbidden({ error }: { error?: ApiError } = {}) {
-  return <section className="panel">
-    <h1 className="text-2xl font-semibold">403 — Không có quyền truy cập</h1>
-    <p className="mt-2 text-muted-foreground">Tài khoản của bạn không có quyền xem trang này.</p>
-    {error && <div className="mt-4"><ErrorBanner error={error} /></div>}
-    <Link className="read-link mt-4" to="/dashboard">Về tổng quan</Link>
-  </section>
+  return <PageState state="forbidden" action={<Link className="read-link" to="/dashboard">Về tổng quan</Link>}>
+    {error && <ErrorBanner error={error} />}
+  </PageState>
 }
 
 function AdminLanding() {
@@ -80,13 +80,13 @@ function RequestRoute() {
     || (request.error instanceof ApiError && request.error.status === 403)) {
     return <Forbidden error={request.error instanceof ApiError ? request.error : undefined} />
   }
-  if (request.error) return <ErrorBanner error={request.error} />
+  if (request.error && (!request.data || !(request.error instanceof ApiError) || request.error.code !== 'BACKEND_UNAVAILABLE')) return <ErrorBanner error={request.error} />
   return request.data ? <RequestPage key={request.data.id} request={request.data} user={user} projectName={project?.id === request.data.project_id ? project.name : request.data.project_id} /> : <LoadingSkeleton />
 }
 
 function InboxRoute() {
-  const { user } = useOutletContext<Workspace>()
-  return hasAnyProjectRole(user, 'APPROVER') ? <InboxPage user={user} /> : <Forbidden />
+  const { user, project } = useOutletContext<Workspace>()
+  return project && hasProjectCapability(user, project.id, 'request.review') ? <InboxPage user={user} project={project} /> : <Forbidden />
 }
 
 function DeploymentRoute() {
@@ -94,15 +94,16 @@ function DeploymentRoute() {
   return <DeploymentsPage project={project} user={user} />
 }
 
-function CardRoute() {
-  const { user } = useOutletContext<Workspace>()
-  return <MyCardPage userId={user.id} />
+function PersonalCardRoute({ page: Page }: { page: ComponentType<Workspace> }) {
+  const context = useOutletContext<Workspace>()
+  // Personal card pages belong to the user, not the selected project (ROLE_SPEC_3 §2 rows 15, 18, 19).
+  return hasAnyProjectRole(context.user, 'APPROVER') ? <Page {...context} /> : <Forbidden />
 }
 
 function ControlRoute() {
   const { id } = useParams()
   const { user, project } = useOutletContext<Workspace>()
-  return id && canManageUsers(user) ? <ControlPage projectId={id} name={project?.id === id ? project.name : undefined} /> : <Forbidden />
+  return id && hasSystemCapability(user, 'admin.release_control') ? <ControlPage projectId={id} name={project?.id === id ? project.name : undefined} /> : <Forbidden />
 }
 
 function EvidenceRoute({ compare }: { compare?: boolean }) {
@@ -120,13 +121,14 @@ function QuotaRoute() {
   return <MyQuotaPage user={user} />
 }
 
-function AdminPage({ page: Page }: { page: ComponentType<Workspace> }) {
+function AdminPage({ page: Page, action }: { page: ComponentType<Workspace>; action: Parameters<typeof hasSystemCapability>[1] }) {
   const context = useOutletContext<Workspace>()
-  return canManageUsers(context.user) ? <Page {...context} /> : <Forbidden />
+  return hasSystemCapability(context.user, action) ? <Page {...context} /> : <Forbidden />
 }
 
 export function AppRoutes() {
   return <Routes>
+    {UiGallery && <Route path="/dev/ui" element={<Suspense fallback={<PageState state="loading" />}><UiGallery /></Suspense>} />}
     <Route path="/login" element={<LoginPage />} />
     <Route element={<RequireSession />}>
       <Route index element={<Navigate to="/dashboard" replace />} />
@@ -139,17 +141,19 @@ export function AppRoutes() {
       <Route path="/requests/:id/verification" element={<EvidenceRoute />} />
       <Route path="/approvals/inbox" element={<InboxRoute />} />
       <Route path="/deployments" element={<DeploymentRoute />} />
-      <Route path="/my-quota" element={<QuotaRoute />} />
-      <Route path="/admin/quota-grants" element={<AdminPage page={QuotaGrantsPage} />} />
-      <Route path="/my-profile" element={<ProfilePage />} />
-      <Route path="/my-card" element={<CardRoute />} />
-      <Route path="/my-receipts" element={<MyReceiptsPage />} />
+      <Route path="/my-quota" element={<PersonalCardRoute page={QuotaRoute} />} />
+      <Route path="/admin/quota-grants" element={<AdminPage page={QuotaGrantsPage} action="admin.quota" />} />
+      <Route path="/my-profile" element={<PersonalCardRoute page={ProfilePage} />} />
+      <Route path="/my-card" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} />} />} />
+      <Route path="/my-card/pin" element={<PersonalCardRoute page={({ user }) => <MyCardPage userId={user.id} changePin />} />} />
+      <Route path="/my-card/change-pin" element={<Navigate to="/my-card/pin" replace />} />
+      <Route path="/my-receipts" element={<PersonalCardRoute page={MyReceiptsPage} />} />
       <Route path="/admin/projects/:id/release-control" element={<ControlRoute />} />
-      <Route path="/admin/users" element={<AdminPage page={UsersPage} />} />
-      <Route path="/admin/projects" element={<AdminPage page={ProjectsPage} />} />
-      <Route path="/admin/environments" element={<AdminPage page={EnvironmentsPage} />} />
-      <Route path="/admin/cards" element={<AdminPage page={CardsPage} />} />
-      <Route path="/admin/audit" element={<AdminPage page={AuditPage} />} />
+      <Route path="/admin/users" element={<AdminPage page={UsersPage} action="admin.users" />} />
+      <Route path="/admin/projects" element={<AdminPage page={ProjectsPage} action="admin.projects" />} />
+      <Route path="/admin/environments" element={<AdminPage page={EnvironmentsPage} action="admin.environments" />} />
+      <Route path="/admin/cards" element={<AdminPage page={CardsPage} action="admin.cards" />} />
+      <Route path="/admin/audit" element={<AdminPage page={AuditPage} action="admin.audit" />} />
       <Route path="/403" element={<Forbidden />} />
       <Route path="/admin/*" element={<AdminLanding />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

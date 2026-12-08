@@ -2,17 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SessionContext } from '@/auth/session-context'
-import { accounts, devices, installedJob, projects } from '@/mocks/seed'
+import { accounts, devices, installedJob, projects, requests } from '@/mocks/seed'
 import { DeploymentActions } from './DeploymentActions'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-it('shows a peer operator the prepared job but hides the app handoff', async () => {
-  const operator = accounts.find(({ username }) => username === 'op1')!
-  const peer = { ...operator, id: 'peer-operator', username: 'peer' }
+it('shows a peer approver the prepared job but hides the app handoff', async () => {
+  const peer = accounts.find(({ username }) => username === 'appr1')!
   const job = { ...installedJob, status: 'PREPARED' as const }
   vi.stubGlobal('fetch', vi.fn(async (path: string) => Response.json(path.endsWith(job.id)
-    ? job : { requests: [], approvals: [], deployments: [], revocations: [] })))
+    ? job : { requests, approvals: [], deployments: [], revocations: [] })))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(<QueryClientProvider client={client}>
     <SessionContext.Provider value={{

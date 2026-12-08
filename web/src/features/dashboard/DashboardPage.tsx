@@ -3,7 +3,7 @@ import { Activity, ClipboardCheck, FilePlus2, FileText, PackagePlus, ShieldAlert
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { cardsApi, projectsApi } from '@/api/endpoints/phase-one'
-import { canCreateRequest, canUploadArtifact, hasProjectRole } from '@/auth/permissions'
+import { canCreateRequest, canUploadArtifact, hasProjectCapability } from '@/auth/permissions'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { StatusBadge } from '@/components/ReadUI'
 import { formatEpochSeconds } from '@/lib/format'
@@ -23,12 +23,12 @@ async function loadJobs(projectId: string, signal: AbortSignal) {
 }
 
 const statusColors: Record<RequestStatus, string> = {
-  DRAFT: '#cfc8bc',
-  PENDING_APPROVAL: '#c4a27a',
-  PARTIALLY_APPROVED: '#7c9cc8',
-  APPROVED: '#17150f',
-  REJECTED: '#c9675c',
-  WITHDRAWN: '#8c877e',
+  DRAFT: 'var(--control-border)',
+  PENDING_APPROVAL: 'var(--info)',
+  PARTIALLY_APPROVED: 'var(--warning)',
+  APPROVED: 'var(--success)',
+  REJECTED: 'var(--danger)',
+  WITHDRAWN: 'var(--text-muted)',
 }
 
 const DAY = 86_400
@@ -80,8 +80,8 @@ export function DashboardPage() {
   const quick = project ? [
     ...(canUploadArtifact(user, id) ? [{ to: `/projects/${id}/artifacts`, label: 'Tải APK lên', icon: PackagePlus }] : []),
     ...(canCreateRequest(user, id) ? [{ to: `/projects/${id}/requests`, label: 'Tạo yêu cầu phát hành', icon: FilePlus2 }] : []),
-    ...(hasProjectRole(user, id, 'APPROVER') ? [{ to: '/approvals/inbox', label: 'Mở hàng chờ duyệt', icon: ClipboardCheck }] : []),
-    ...(hasProjectRole(user, id, 'OPERATOR') ? [{ to: '/deployments', label: 'Chuẩn bị triển khai', icon: Activity }] : []),
+    ...(hasProjectCapability(user, id, 'request.review') ? [{ to: '/approvals/inbox', label: 'Mở hàng chờ duyệt', icon: ClipboardCheck }] : []),
+    ...(hasProjectCapability(user, id, 'deployment.prepare') ? [{ to: '/deployments', label: 'Chuẩn bị triển khai', icon: Activity }] : []),
     { to: `/projects/${id}/history`, label: 'Xem lịch sử phát hành', icon: FileText },
   ] : []
 
@@ -89,7 +89,7 @@ export function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Tổng quan</h1>
+          <h1 className="text-page font-bold">Tổng quan</h1>
           {project && <p className="mt-1 text-muted-foreground">{project.name}</p>}
         </div>
       </div>
@@ -118,7 +118,7 @@ export function DashboardPage() {
                 {([7, 30] as const).map((days) => <button key={days} type="button" aria-pressed={range === days}
                   onClick={() => setRange(days)}
                   className={`min-h-10 cursor-pointer rounded-full border px-4 text-sm font-semibold ${range === days
-                    ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-white text-[#55504a] hover:bg-[#f7f4ef]'}`}>
+                    ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-white text-text-secondary hover:bg-surface-subtle'}`}>
                   {days} ngày
                 </button>)}
               </div>
@@ -158,7 +158,7 @@ export function DashboardPage() {
           <section className="panel flex flex-col gap-3" aria-labelledby="quick-heading">
             <h2 id="quick-heading" className="section-title mb-1">Truy cập nhanh</h2>
             {quick.map(({ to, label, icon: Icon }) => <Link key={to + label} to={to}
-              className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-white px-4 text-sm font-semibold hover:border-accent hover:bg-[#fcf9f4]">
+              className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-white px-4 text-sm font-semibold hover:border-accent hover:bg-primary-soft">
               <span className="icon-chip size-9 rounded-xl"><Icon aria-hidden="true" size={18} /></span>
               {label}
             </Link>)}
@@ -215,7 +215,7 @@ function Kpi({ icon: Icon, label, value, note, warn = false }: {
     <div className="min-w-0">
       <p className="text-sm font-semibold text-muted-foreground">{label}</p>
       <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums">{value ?? '—'}</p>
-      <p className={`mt-1 text-xs ${warn ? 'font-semibold text-[#7a5500]' : 'text-muted-foreground'}`}>{note}</p>
+      <p className={`mt-1 text-xs ${warn ? 'font-semibold text-warning' : 'text-muted-foreground'}`}>{note}</p>
     </div>
   </div>
 }
@@ -234,7 +234,7 @@ function CardNotices({ keysPending, keysError, pinsError, ready, notices }: {
       {notices.map((notice) => {
         const expired = notice.status === 'EXPIRED'
         return <li key={`${notice.kind}-${notice.id}`} className="flex items-center gap-3 py-3">
-          <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${expired ? 'bg-[#fbe7e4] text-[#a1342a]' : 'bg-[#fbf1da] text-[#7a5500]'}`}>
+          <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${expired ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
             <ShieldAlert size={18} />
           </span>
           <span className="flex flex-1 flex-col">

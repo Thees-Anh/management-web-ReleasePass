@@ -33,6 +33,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Password */
+        post: operations["update_password_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -79,6 +96,23 @@ export interface paths {
         put?: never;
         /** Create User */
         post: operations["create_user_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Detail */
+        get: operations["user_detail_users__user_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -296,6 +330,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Artifacts */
+        get: operations["list_project_artifacts_projects__project_id__artifacts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{artifact_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Artifact */
+        post: operations["archive_artifact_artifacts__artifact_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{artifact_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Artifact */
+        post: operations["restore_artifact_artifacts__artifact_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts/{artifact_id}": {
         parameters: {
             query?: never;
@@ -348,6 +433,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/release-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Releases V2 */
+        get: operations["list_releases_v2_v2_release_requests_get"];
+        put?: never;
+        /** Create Release V2 */
+        post: operations["create_release_v2_v2_release_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/work-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Work Summary */
+        get: operations["project_work_summary_projects__project_id__work_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/release-requests/{request_id}": {
         parameters: {
             query?: never;
@@ -360,23 +480,6 @@ export interface paths {
         /** Update Release */
         put: operations["update_release_release_requests__request_id__put"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/release-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Release V2 */
-        post: operations["create_release_v2_v2_release_requests_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,6 +1032,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deployments */
+        get: operations["list_deployments_deployments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deployments/{deployment_id}": {
         parameters: {
             query?: never;
@@ -1270,6 +1390,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quota-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Grants */
+        get: operations["admin_grants_quota_grants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/quota-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me Grants */
+        get: operations["me_grants_me_quota_grants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/{card_id}/quota-grants": {
         parameters: {
             query?: never;
@@ -1476,10 +1630,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards/{card_id}/profile-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Profile Change */
+        post: operations["create_profile_change_cards__card_id__profile_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profile-changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile Change */
+        get: operations["read_profile_change_profile_changes__change_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profile-changes/{change_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Profile Change */
+        post: operations["complete_profile_change_profile_changes__change_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Action
+         * @enum {string}
+         */
+        Action: "project.read" | "artifact.upload" | "artifact.archive_own" | "request.manage_own" | "request.review" | "deployment.prepare" | "deployment.run_own" | "history.export" | "admin.users" | "admin.projects" | "admin.environments" | "admin.cards" | "admin.quota" | "admin.release_control" | "admin.audit" | "admin.emergency_revoke" | "admin.mark_unknown";
         /** ApprovalGroupView */
         ApprovalGroupView: {
             /** Id */
@@ -1564,6 +1774,59 @@ export interface components {
         ArchiveInput: {
             /** Receipts */
             receipts: components["schemas"]["ReceiptInput"][];
+        };
+        /** ArtifactArchiveInput */
+        ArtifactArchiveInput: {
+            /** Reason */
+            reason: string;
+            /** Expected Version */
+            expected_version?: number | null;
+        };
+        /** ArtifactArchiveView */
+        ArtifactArchiveView: {
+            /** Id */
+            id: string;
+            /** Project Id */
+            project_id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Package Name */
+            package_name: string;
+            /** Version Name */
+            version_name: string;
+            /** Version Code */
+            version_code: string;
+            /** Certificate Sha256 */
+            certificate_sha256: string;
+            /** Permissions */
+            permissions: string[];
+            /** Min Sdk */
+            min_sdk: number | null;
+            /** Target Sdk */
+            target_sdk: number | null;
+            /** Uploaded By */
+            uploaded_by: string;
+            /** Created At */
+            created_at: number;
+            /** Archived At */
+            archived_at: number | null;
+            /** Archived By */
+            archived_by: string | null;
+            /** Archive Reason */
+            archive_reason: string | null;
+            /** Version */
+            version: number;
+        };
+        /** ArtifactLabel */
+        ArtifactLabel: {
+            /** Package Name */
+            package_name: string;
+            /** Version Name */
+            version_name: string;
+            /** Version Code */
+            version_code: string;
         };
         /** ArtifactView */
         ArtifactView: {
@@ -1669,6 +1932,52 @@ export interface components {
             /** Expires At */
             expires_at: number;
         };
+        /** CardRegistryItem */
+        CardRegistryItem: {
+            /** Id */
+            id: string;
+            /** Owner Id */
+            owner_id: string;
+            status: components["schemas"]["CardStatus"];
+            /** Version */
+            version: number;
+            /** Revoked At */
+            revoked_at: number | null;
+            /** Revoked Reason */
+            revoked_reason: string | null;
+            /** Revocation Synced To Card At */
+            revocation_synced_to_card_at: number | null;
+            /** Key Version */
+            key_version: number;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Key Validity Days */
+            key_validity_days: number;
+            /** Pin Validity Days */
+            pin_validity_days: number;
+            /**
+             * Key Status
+             * @enum {string}
+             */
+            key_status: "VALID" | "EXPIRING" | "EXPIRED";
+            /**
+             * Pin Status
+             * @enum {string}
+             */
+            pin_status: "VALID" | "EXPIRING" | "EXPIRED";
+            /** Key Expires At */
+            key_expires_at: number;
+            /** Pin Expires At */
+            pin_expires_at: number;
+            /** Pin Changed At */
+            pin_changed_at: number;
+            /** Last Sign Counter */
+            last_sign_counter: string;
+            /** Owner Username */
+            owner_username: string;
+            /** Owner Display Name */
+            owner_display_name: string;
+        };
         /**
          * CardStatus
          * @enum {string}
@@ -1715,6 +2024,13 @@ export interface components {
             pin_changed_at: number;
             /** Last Sign Counter */
             last_sign_counter: string;
+        };
+        /** CardWarningCounts */
+        CardWarningCounts: {
+            /** Key */
+            key: number;
+            /** Pin */
+            pin: number;
         };
         /** ChallengeInput */
         ChallengeInput: {
@@ -1812,6 +2128,41 @@ export interface components {
          * @enum {string}
          */
         Decision: "RELEASE" | "ROLLBACK" | "REVOKE_APPROVAL";
+        /** DeploymentListItem */
+        DeploymentListItem: {
+            /** Id */
+            id: string;
+            /** Request Id */
+            request_id: string;
+            /** Approval Id */
+            approval_id: string | null;
+            /** Approval Group Id */
+            approval_group_id?: string | null;
+            /** Device Id */
+            device_id: string;
+            /** Runner Id */
+            runner_id: string;
+            /** Prepared By */
+            prepared_by: string;
+            status: components["schemas"]["DeploymentStatus"];
+            /** Installed Sha256 */
+            installed_sha256: string | null;
+            /** Observed Version Code */
+            observed_version_code: string | null;
+            /** Prepared At */
+            prepared_at: number;
+            /** Started At */
+            started_at: number | null;
+            /** Finished At */
+            finished_at: number | null;
+            /** Reason */
+            reason: string | null;
+            /** Device Name */
+            device_name: string;
+            artifact: components["schemas"]["ArtifactLabel"];
+            /** Prepared By Username */
+            prepared_by_username: string;
+        };
         /**
          * DeploymentStatus
          * @enum {string}
@@ -1846,6 +2197,13 @@ export interface components {
             finished_at: number | null;
             /** Reason */
             reason: string | null;
+        };
+        /** DeploymentWorkCounts */
+        DeploymentWorkCounts: {
+            /** Started */
+            started: number;
+            /** Unknown */
+            unknown: number;
         };
         /** Descriptor */
         Descriptor: {
@@ -2048,7 +2406,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "AUTH_INVALID" | "FORBIDDEN" | "APPROVER_MISMATCH" | "SELF_APPROVAL_FORBIDDEN" | "VERSION_CONFLICT" | "APPROVAL_CONSUMED" | "APPROVAL_REVOKED" | "DEVICE_BUSY" | "VALIDATION_ERROR" | "LOGIN_RATE_LIMITED" | "BACKEND_UNAVAILABLE" | "BACKUP_IN_PROGRESS" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "CHALLENGE_SESSION_MISMATCH" | "QUOTA_INSUFFICIENT" | "QUOTA_RECONCILIATION_REQUIRED" | "GRANT_EXPIRED" | "GRANT_CANCELLED" | "GRANT_ALREADY_ACCEPTED" | "QUORUM_NOT_MET" | "APPROVAL_GROUP_INVALID" | "PROJECT_FROZEN" | "COMPARISON_STALE" | "PHOTO_TOO_LARGE" | "CARD_UPGRADE_REQUIRED" | "APK_TOO_LARGE" | "APK_POLICY_MISMATCH" | "INVALID_STATE" | "NOT_FOUND" | "HTTP_ERROR";
+        ErrorCode: "AUTH_INVALID" | "FORBIDDEN" | "APPROVER_MISMATCH" | "SELF_APPROVAL_FORBIDDEN" | "SELF_DEPLOY_FORBIDDEN" | "PREPARER_MISMATCH" | "ARTIFACT_ARCHIVED" | "ARTIFACT_IN_USE" | "PASSWORD_INVALID" | "PROFILE_CHANGE_INVALID" | "VERSION_CONFLICT" | "APPROVAL_CONSUMED" | "APPROVAL_REVOKED" | "DEVICE_BUSY" | "VALIDATION_ERROR" | "LOGIN_RATE_LIMITED" | "BACKEND_UNAVAILABLE" | "BACKUP_IN_PROGRESS" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "CHALLENGE_SESSION_MISMATCH" | "QUOTA_INSUFFICIENT" | "QUOTA_RECONCILIATION_REQUIRED" | "GRANT_EXPIRED" | "GRANT_CANCELLED" | "GRANT_ALREADY_ACCEPTED" | "QUORUM_NOT_MET" | "APPROVAL_GROUP_INVALID" | "PROJECT_FROZEN" | "COMPARISON_STALE" | "PHOTO_TOO_LARGE" | "CARD_UPGRADE_REQUIRED" | "APK_TOO_LARGE" | "APK_POLICY_MISMATCH" | "INVALID_STATE" | "NOT_FOUND" | "HTTP_ERROR";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -2089,6 +2447,49 @@ export interface components {
             reason: string;
             /** Claim Expires At */
             claim_expires_at: number;
+        };
+        /** GrantListItem */
+        GrantListItem: {
+            /** Id */
+            id: string;
+            /** Card Id */
+            card_id: string;
+            /** Owner Id */
+            owner_id: string;
+            /** Granted By */
+            granted_by: string;
+            /** Amount */
+            amount: string;
+            /** Reason */
+            reason: string;
+            /** Claim Expires At */
+            claim_expires_at: number;
+            /** Created At */
+            created_at: number;
+            /** Accepted At */
+            accepted_at: number | null;
+            status: components["schemas"]["GrantStatus"];
+            /** Version */
+            version: number;
+            /** Operation Id */
+            operation_id: string | null;
+            /** Owner Username */
+            owner_username: string;
+            /** Owner Display Name */
+            owner_display_name: string;
+            /** Granted By Username */
+            granted_by_username: string;
+        };
+        /** GrantListPage */
+        GrantListPage: {
+            /** Items */
+            items: components["schemas"]["GrantListItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
         };
         /** GrantReceipt */
         GrantReceipt: {
@@ -2217,6 +2618,10 @@ export interface components {
             is_admin: boolean;
             /** Memberships */
             memberships: components["schemas"]["MembershipView"][];
+            /** Projects */
+            projects: components["schemas"]["ProjectAccessView"][];
+            /** System Capabilities */
+            system_capabilities: components["schemas"]["Action"][];
         };
         /** MemberView */
         MemberView: {
@@ -2269,6 +2674,19 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** PasswordChange */
+        PasswordChange: {
+            /**
+             * Current Password
+             * Format: password
+             */
+            current_password: string;
+            /**
+             * New Password
+             * Format: password
+             */
+            new_password: string;
+        };
         /** PinPolicy */
         PinPolicy: {
             /** Pin Validity Days */
@@ -2306,6 +2724,69 @@ export interface components {
             /** Runner Id */
             runner_id: string;
         };
+        /** ProfileChangeDescriptor */
+        ProfileChangeDescriptor: {
+            /**
+             * Domain
+             * @default releasepass.profile_change.v1
+             * @constant
+             */
+            domain: "releasepass.profile_change.v1";
+            /** Card Id */
+            card_id: string;
+            /** Key Version */
+            key_version: number;
+            /** Content Hash */
+            content_hash: string;
+            /** Nonce */
+            nonce: string;
+            /** Expires At */
+            expires_at: number;
+            /** Owner User Id */
+            owner_user_id: string;
+        };
+        /** ProfileChangeInput */
+        ProfileChangeInput: {
+            fields?: components["schemas"]["ProfileFields"] | null;
+            photo?: components["schemas"]["ProfilePhotoInput"] | null;
+        };
+        /**
+         * ProfileChangeStatus
+         * @enum {string}
+         */
+        ProfileChangeStatus: "PENDING" | "COMPLETED" | "EXPIRED" | "CANCELLED";
+        /** ProfileChangeView */
+        ProfileChangeView: {
+            fields: components["schemas"]["ProfileFields"] | null;
+            photo: components["schemas"]["ProfilePhotoDigest"] | null;
+            /** Id */
+            id: string;
+            /** Card Id */
+            card_id: string;
+            /** Created By */
+            created_by: string;
+            /** Content Hash */
+            content_hash: string;
+            status: components["schemas"]["ProfileChangeStatus"];
+            /** Expires At */
+            expires_at: number;
+            /** Completed At */
+            completed_at: number | null;
+            descriptor: components["schemas"]["ProfileChangeDescriptor"];
+            /** Descriptor Hash */
+            descriptor_hash: string;
+        };
+        /** ProfileFields */
+        ProfileFields: {
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string | null;
+            /** Department */
+            department: string | null;
+            /** Job Title */
+            job_title: string | null;
+        };
         /** ProfileInput */
         ProfileInput: {
             /** Expected Version */
@@ -2318,6 +2799,26 @@ export interface components {
             department: string | null;
             /** Job Title */
             job_title: string | null;
+        };
+        /** ProfilePhotoDigest */
+        ProfilePhotoDigest: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/jpeg" | "image/png";
+            /** Sha256 */
+            sha256: string;
+        };
+        /** ProfilePhotoInput */
+        ProfilePhotoInput: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/jpeg" | "image/png";
+            /** Data Base64 */
+            data_base64: string;
         };
         /** ProfileView */
         ProfileView: {
@@ -2343,6 +2844,17 @@ export interface components {
             photo_content_type?: ("image/jpeg" | "image/png") | null;
             card_status?: components["schemas"]["CardStatus"] | null;
         };
+        /** ProjectAccessView */
+        ProjectAccessView: {
+            /** Project Id */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** Roles */
+            roles: components["schemas"]["Role"][];
+            /** Capabilities */
+            capabilities: components["schemas"]["Action"][];
+        };
         /** ProjectInput */
         ProjectInput: {
             /** Name */
@@ -2354,6 +2866,17 @@ export interface components {
             name: string;
             /** Id */
             id: string;
+        };
+        /** ProjectWorkSummary */
+        ProjectWorkSummary: {
+            /** Assigned To Me Pending */
+            assigned_to_me_pending: number;
+            /** My Requests By Status */
+            my_requests_by_status: {
+                [key: string]: number;
+            };
+            deployments: components["schemas"]["DeploymentWorkCounts"];
+            card_warnings: components["schemas"]["CardWarningCounts"];
         };
         /** QuotaView */
         QuotaView: {
@@ -2450,6 +2973,13 @@ export interface components {
             changed_by_username?: string | null;
             /** Changed At */
             changed_at: number | null;
+        };
+        /** ReleasePage */
+        ReleasePage: {
+            /** Items */
+            items: components["schemas"]["ReleaseView"][];
+            /** Total */
+            total: number;
         };
         /** ReleaseView */
         ReleaseView: {
@@ -2561,7 +3091,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "DEVELOPER" | "APPROVER" | "OPERATOR" | "AUDITOR";
+        Role: "DEVELOPER" | "APPROVER";
         /** RollbackDraft */
         RollbackDraft: {
             /** Target Deployment Id */
@@ -2724,6 +3254,21 @@ export interface components {
             /** Balance After */
             balance_after: string;
         };
+        /** UserDetail */
+        UserDetail: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+            /** Active */
+            active: boolean;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Memberships */
+            memberships: components["schemas"]["MembershipView"][];
+            /** Has Active Card */
+            has_active_card: boolean;
+        };
         /** UserState */
         UserState: {
             /** Active */
@@ -2847,6 +3392,48 @@ export interface operations {
             };
         };
     };
+    update_password_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     log_out_auth_logout_post: {
         parameters: {
             query?: never;
@@ -2923,7 +3510,12 @@ export interface operations {
     };
     list_users_users_get: {
         parameters: {
-            query?: never;
+            query?: {
+                query?: string | null;
+                active?: boolean | null;
+                limit?: number | null;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2979,6 +3571,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    user_detail_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDetail"];
                 };
             };
             /** @description Request validation failed */
@@ -3809,6 +4441,142 @@ export interface operations {
             };
         };
     };
+    list_project_artifacts_projects__project_id__artifacts_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactArchiveView"][];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    archive_artifact_artifacts__artifact_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtifactArchiveInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactArchiveView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_artifact_artifacts__artifact_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtifactArchiveInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactArchiveView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_artifact_artifacts__artifact_id__get: {
         parameters: {
             query?: never;
@@ -3973,6 +4741,136 @@ export interface operations {
             };
         };
     };
+    list_releases_v2_v2_release_requests_get: {
+        parameters: {
+            query: {
+                project_id: string;
+                status?: components["schemas"]["RequestStatus"][] | null;
+                assigned_to_me?: boolean;
+                mine?: boolean;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePage"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_release_v2_v2_release_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftV2"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    project_work_summary_projects__project_id__work_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectWorkSummary"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     release_details_release_requests__request_id__get: {
         parameters: {
             query?: never;
@@ -4027,50 +4925,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DraftUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReleaseView"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description API error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    create_release_v2_v2_release_requests_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DraftV2"];
             };
         };
         responses: {
@@ -4423,7 +5277,10 @@ export interface operations {
     };
     list_cards_cards_get: {
         parameters: {
-            query?: never;
+            query?: {
+                owner_query?: string | null;
+                status?: components["schemas"]["CardStatus"] | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4436,7 +5293,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardView"][];
+                    "application/json": components["schemas"]["CardRegistryItem"][];
                 };
             };
             /** @description Request validation failed */
@@ -5573,6 +6430,50 @@ export interface operations {
             };
         };
     };
+    list_deployments_deployments_get: {
+        parameters: {
+            query: {
+                project_id: string;
+                prepared_by_me?: boolean;
+                status?: components["schemas"]["DeploymentStatus"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentListItem"][];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     deployment_detail_deployments__deployment_id__get: {
         parameters: {
             query?: never;
@@ -6445,6 +7346,89 @@ export interface operations {
             };
         };
     };
+    admin_grants_quota_grants_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["GrantStatus"] | null;
+                card_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantListPage"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_grants_me_quota_grants_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["GrantStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantListItem"][];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_grants_cards__card_id__quota_grants_get: {
         parameters: {
             query?: {
@@ -7048,6 +8032,138 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/png": string;
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_profile_change_cards__card_id__profile_changes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileChangeView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_profile_change_profile_changes__change_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileChangeView"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    complete_profile_change_profile_changes__change_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignedCounter"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileChangeView"];
                 };
             };
             /** @description Request validation failed */

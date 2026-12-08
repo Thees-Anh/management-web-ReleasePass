@@ -12,13 +12,13 @@ import type { Member } from '@/types/phase-two'
 import { AdminForm } from './AdminForm'
 import { useAdminAction } from './useAdminAction'
 
-const roles: Role[] = ['DEVELOPER', 'APPROVER', 'OPERATOR', 'AUDITOR']
-const roleOptions = roles.map((value) => ({ value, label: value }))
+const roleOptions = [{ value: 'DEVELOPER', label: 'Developer' }, { value: 'APPROVER', label: 'Approver' }]
 
 export function ProjectsPage({ user, project }: { user: Me; project?: Project }) {
   const client = useQueryClient()
   function refresh() {
     void client.invalidateQueries({ queryKey: ['projects'] })
+    void client.invalidateQueries({ queryKey: ['me'] })
     void client.invalidateQueries({ queryKey: ['admin-audit'] })
   }
   return <ReadPage title="Dự án và phân quyền" subtitle={project?.name}>
@@ -52,9 +52,9 @@ function ProjectRoles({ project }: { project: Project }) {
       ]
       const removable = features.members ? items.filter((item) => !item.active) : items
       return <>
-        <AdminForm title="Gán vai trò" submitLabel="Gán vai trò" fields={fields} onSaved={refresh}
+        <AdminForm title={`Gán vai trò · ${project.name}`} submitLabel="Gán vai trò" fields={fields} onSaved={refresh}
           action={(form) => adminApi.assign(project.id, String(form.get('user_id')), String(form.get('role')) as Role)} />
-        {removable.length > 0 && <AdminForm title="Gỡ vai trò" submitLabel="Gỡ vai trò" fields={[
+        {removable.length > 0 && <AdminForm title={`Gỡ vai trò · ${project.name}`} submitLabel="Gỡ vai trò" fields={[
           { ...fields[0], options: removable.map((item) => ({ value: item.id, label: item.username })) }, fields[1],
         ]} onSaved={refresh}
           action={(form) => adminApi.remove(project.id, String(form.get('user_id')), String(form.get('role')) as Role)} />}

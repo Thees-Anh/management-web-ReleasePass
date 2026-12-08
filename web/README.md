@@ -35,7 +35,7 @@ Mở `http://127.0.0.1:5173`. Vite chuyển `/api` tới `127.0.0.1:8000`. Các 
 
 ### Chế độ mock
 
-Từ `web/`, chạy `npm.cmd run dev:mock`. MSW giữ dữ liệu trong bộ nhớ tab. Đăng xuất rồi đổi tài khoản trong cùng tab để thử luồng Developer → Approver → Operator. Tải lại trang khởi tạo lại dữ liệu mẫu. Tài khoản mock dùng mật khẩu `releasepass-demo`. Xem [dữ liệu mock](src/mocks/README.md).
+Từ `web/`, chạy `npm.cmd run dev:mock`. MSW giữ dữ liệu trong bộ nhớ tab. Đăng xuất rồi đổi tài khoản trong cùng tab để thử luồng Developer → Approver → triển khai. Tải lại trang khởi tạo lại dữ liệu mẫu. Tài khoản mock dùng mật khẩu `releasepass-demo`. Xem [dữ liệu mock](src/mocks/README.md).
 
 ## Hợp đồng và tính năng
 
@@ -55,7 +55,7 @@ npm.cmd run test:e2e:real
 
 `test:e2e` khởi động Vite mock ở cổng 4173. `test:e2e:real` cần Docker PostgreSQL sẵn sàng cùng cổng 8000 và 4174 trống. Bộ test thật chạy migration và seed trong schema riêng của `releasepass_test`, khởi động FastAPI và Vite, gọi hai simulator trong subprocess rồi dọn schema và dữ liệu test. Có thể dùng Edge đã cài qua `PLAYWRIGHT_BROWSER_CHANNEL=msedge`, hoặc để trống để dùng Chromium đã cài cho Playwright.
 
-Bộ test thật kiểm tra upload APK → gửi duyệt → ký → polling → prepare → triển khai → SHA-256 trong lịch sử. Các ca HTTP chặn tự duyệt, Operator sai, dự án frozen và quorum 1/2 cũng chạy trực tiếp trên backend.
+Bộ test thật kiểm tra upload APK → gửi duyệt → ký → polling → prepare → triển khai → SHA-256 trong lịch sử. Các ca HTTP chặn tự duyệt, người chạy khác người chuẩn bị, dự án frozen và quorum 1/2 cũng chạy trực tiếp trên backend.
 
 ## Việc còn mở
 

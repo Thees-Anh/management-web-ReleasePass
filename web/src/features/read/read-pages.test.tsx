@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -102,7 +103,9 @@ describe.each(cases)('$title', ({ page, sample, path, empty, emptyText }) => {
     }, { status: 403, headers: { 'X-Correlation-ID': traceId } })))
     show(page)
     expect(await screen.findByText('403 — Không có quyền truy cập')).toBeVisible()
-    expect(within(screen.getByRole('alert')).getByText(traceId)).toBeVisible()
+    const alert = within(screen.getByRole('alert'))
+    await userEvent.click(alert.getByText('Chi tiết lỗi'))
+    expect(alert.getByText(traceId)).toBeVisible()
   })
 })
 

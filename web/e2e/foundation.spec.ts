@@ -11,9 +11,8 @@ const users = [
   { name: 'dev1', admin: false, approver: false, allProjects: false },
   { name: 'appr1', admin: false, approver: true, allProjects: false },
   { name: 'appr2', admin: false, approver: true, allProjects: false },
-  { name: 'op1', admin: false, approver: false, allProjects: false },
-  { name: 'aud1', admin: false, approver: false, allProjects: false },
-  { name: 'multi1', admin: false, approver: true, allProjects: true },
+  { name: 'dev_appr', admin: false, approver: true, allProjects: false },
+  { name: 'multi1', admin: false, approver: false, allProjects: true },
   { name: 'admin_appr', admin: true, approver: true, allProjects: true },
 ]
 const forbidden = '403 — Không có quyền truy cập'
@@ -35,7 +34,7 @@ for (const user of users) {
     await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
     await expect(nav.getByRole('link', { name: 'Người dùng' })).toHaveCount(user.admin ? 1 : 0)
-    await expect(nav.getByRole('link', { name: 'Hàng chờ duyệt' })).toHaveCount(user.approver ? 1 : 0)
+    await expect(nav.getByRole('link', { name: 'Chờ duyệt' })).toHaveCount(user.approver ? 1 : 0)
     await expect(page.getByLabel('Dự án').locator('option')).toHaveCount(user.allProjects ? 2 : 1)
 
     await page.evaluate(() => history.pushState(null, '', '/admin/users'))
@@ -59,12 +58,13 @@ test('switches project and shows only the signed-in owner’s card notices', asy
   await login(page, 'appr1')
   await expect(page.getByText('Khóa ký sắp hết hạn')).toBeVisible()
   await expect(page.getByText('Thành công')).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login$/)
 
   await login(page, 'admin')
   await expect(page.getByText('Hiện không có cảnh báo thẻ.')).toBeVisible()
-  await page.getByLabel('Dự án').selectOption({ label: 'P2-Other' })
+  await page.getByRole('combobox', { name: 'Dự án', exact: true }).selectOption({ label: 'P2-Other' })
   await expect(page.getByText('Chưa có lượt triển khai')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Yêu cầu phát hành' }).getByText('0', { exact: true })).toHaveCount(6)
 })
@@ -80,8 +80,9 @@ test('blocks repeated login and displays correlation ID with a countdown', async
   await login(page, 'dev1')
   await expect(page.getByRole('timer')).toContainText('Thử lại sau')
   await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled()
+  await page.getByRole('alert').getByText('Chi tiết lỗi').click()
   await expect(page.getByRole('alert').getByText('Mã tra cứu')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sao chép' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sao chép mã tra cứu' })).toBeVisible()
 })
 
 test('returns to login with a trace when the active session is revoked', async ({ page }) => {
@@ -100,6 +101,7 @@ test('returns to login with a trace when the active session is revoked', async (
     dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('alert')).toContainText('đã hết hạn')
+  await expect(page.getByText('Phiên đã hết hạn. Đăng nhập lại để tiếp tục.', { exact: true })).toBeVisible()
+  await page.getByRole('alert').getByText('Chi tiết lỗi').click()
   await expect(page.getByRole('alert').getByText('Mã tra cứu')).toBeVisible()
 })

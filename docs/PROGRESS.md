@@ -27,6 +27,10 @@
 
 ## Web
 
+- W1 (08/12/2026) — Sinh lại type từ OpenAPI. Menu và quyền dùng capability theo dự án đang chọn và capability toàn hệ thống. Bộ chuyển dự án hiển thị vai trò, làm mới cache và đóng ngữ cảnh ký/chọn APK. Form thành viên hiển thị dự án đích và hai lựa chọn Developer/Approver.
+- W1 — MSW dùng bảy tài khoản theo ROLE_SPEC_3 và mô phỏng 403 khi tự duyệt, tự triển khai hoặc chạy sai người chuẩn bị. Menu có deep link Đổi PIN và Biên nhận dưới Thẻ của tôi. Trang Đổi PIN tiếp tục hướng dẫn thao tác trong app ReleasePass.
+- Kiểm tra W1 — gen:api, lint, typecheck, build đạt. Vitest 73/73 trong 11 tệp, gồm 7 snapshot menu. Rollup báo cảnh báo về chú thích trong Zod. Playwright mock trên Edge đạt 36/39 ở lượt đầu, ba ca còn lại đạt khi chạy lại, trong đó ca quorum cần cập nhật tên mục Giám sát triển khai. Chromium mặc định chưa có binary. Chưa chạy E2E với backend thật.
+
 - Phase 0 — Hoàn thành nền tảng React 18, TypeScript strict, Vite, Tailwind và shadcn/ui. Cấu hình router, TanStack Query, form, MSW, test và proxy `/api`.
 - OpenAPI B0 chỉ có health và schema lỗi. Đã sinh type và ghi hợp đồng tạm cho các endpoint nghiệp vụ trong `web/docs/API_ASSUMPTIONS.md`. Mock Phase 0 có health.
 - Đã áp dụng UI UX Pro Max 2.15.0 cho token nền và ghi hướng thiết kế trong `web/docs/DESIGN_SYSTEM.md`. `clsx`, `tailwind-merge` và `class-variance-authority` hỗ trợ quy ước component shadcn/ui.

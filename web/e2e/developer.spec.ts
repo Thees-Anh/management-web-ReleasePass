@@ -126,7 +126,7 @@ test('uploads raw APK bytes, rejects a mismatched fixture, and submits a rollbac
   await page.getByRole('button', { name: 'Tải lên', exact: true }).click()
   await expect(page.getByText('APK không khớp chính sách dự án.')).toBeVisible()
 
-  await nav.getByRole('link', { name: 'Lịch sử và rollback' }).click()
+  await nav.getByRole('link', { name: 'Lịch sử' }).click()
   await page.getByLabel('Lượt triển khai cũ').selectOption({ index: 1 })
   await expect(page.getByLabel('Lượt triển khai cũ').locator('option')).toHaveCount(2)
   await page.getByRole('button', { name: 'Tạo rollback' }).click()

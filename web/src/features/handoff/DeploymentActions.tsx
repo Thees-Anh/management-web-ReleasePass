@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { handoffApi } from '@/api/endpoints/handoff'
 import { readApi } from '@/api/endpoints/phase-two'
 import { createJsonMutationIntent } from '@/api/idempotency'
-import { canMarkUnknown, canPrepare, canRunDeployment, hasProjectRole } from '@/auth/permissions'
+import { canMarkUnknown, canPrepare, canRunDeployment, canPrepareDeployment } from '@/auth/permissions'
 import { useSession } from '@/auth/session-context'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { CopyField, QueryView, StatusBadge } from '@/components/ReadUI'
@@ -28,7 +28,7 @@ export function DeploymentActions({ user, projectId, device, jobs }: {
       <p className="font-semibold">Thiết bị đang khóa, cần đối soát cùng deploymentId.</p>
       <code className="break-all text-sm">{job.id}</code><CopyField value={job.id} label="mã triển khai cần đối soát" />
     </div>)}
-    {hasProjectRole(user, projectId, 'OPERATOR') && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={select} />}
+    {canPrepareDeployment(user, projectId) && !busy && <PrepareForm user={user} projectId={projectId} device={device} onPrepared={select} />}
     {jobs.length > 0 && <label className="block max-w-xl space-y-1.5 text-sm font-medium">
       <span>Xem lượt triển khai</span>
       <select className="read-select" value={selected} onChange={(event) => select(event.target.value)}>
@@ -72,10 +72,10 @@ function PrepareForm({ user, projectId, device, onPrepared }: {
       ...data.approvals.flatMap((approval) => {
         const request = data.requests.find((item) => item.id === approval.request_id)
         return request?.device_id === device.id && !request.approver_ids && request.status === 'APPROVED'
-          && request.revision === approval.revision && canPrepare(user, projectId, approval)
+          && request.revision === approval.revision && canPrepare(user, request, approval)
           ? [{ id: approval.id, request, group: false }] : []
       }),
-      ...groups.flatMap((query, index) => !query.error && query.data?.effective
+      ...groups.flatMap((query, index) => !query.error && query.data && canPrepare(user, grouped[index], { status: 'ISSUED', effective: query.data.effective })
         ? [{ id: query.data.id, request: grouped[index], group: true }] : []),
     ]
     const selection = ready.find((item) => item.id === approvalId)
@@ -129,6 +129,8 @@ function DeploymentDetail({ id, user, projectId, deviceId }: { id: string; user:
     refetchOnWindowFocus: ({ state }) => pollAllowed(state.error),
     refetchOnReconnect: ({ state }) => pollAllowed(state.error),
   })
+  const history = useQuery({ queryKey: ['project-history', projectId], queryFn: ({ signal }) => readApi.history(projectId, signal) })
+  const request = history.data?.requests.find((item) => item.id === job.data?.request_id)
   const status = job.data?.status
   useEffect(() => {
     if (!status) return
@@ -145,7 +147,7 @@ function DeploymentDetail({ id, user, projectId, deviceId }: { id: string; user:
   })
   return <QueryView query={job}>{(item) => <section aria-label="Chi tiết triển khai" className="rounded-lg border border-border p-4">
     <div className="mb-3 flex flex-wrap items-center gap-2"><StatusBadge status={item.status} /><code className="break-all text-sm">{item.id}</code></div>
-    {canRunDeployment(user, projectId, item) && <HandoffPanel kind="run" id={item.id} username={user.username} simulate={item.status === 'PREPARED' && !frozen} />}
+    {request && canRunDeployment(user, request, item) && <HandoffPanel kind="run" id={item.id} username={user.username} simulate={item.status === 'PREPARED' && !frozen} />}
     {canMarkUnknown(user, item) && <button className="read-button mt-3" type="button" disabled={!!maintenance}
       onClick={() => { mark.reset(); setMarkOpen(true) }}>Đánh dấu chưa rõ kết quả</button>}
     {markOpen && <ReasonDialog title="Đánh dấu chưa rõ kết quả" confirmLabel="Xác nhận đánh dấu"

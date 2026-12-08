@@ -47,7 +47,7 @@ test('creates users and a project, protects the current account, and assigns ind
   await created.getByRole('button', { name: 'Kích hoạt' }).click()
   await expect(created.getByText('Đang hoạt động')).toBeVisible()
 
-  await nav(page, 'Dự án và phân quyền').click()
+  await nav(page, 'Dự án & thành viên').click()
   const project = page.getByRole('form', { name: 'Tạo dự án' })
   await project.getByLabel('Tên dự án').fill('P5-Demo')
   await project.getByRole('button', { name: 'Tạo dự án' }).click()
@@ -66,7 +66,7 @@ test('creates users and a project, protects the current account, and assigns ind
 
 test('registers and binds a runner, removes the token on close, and validates device serial', async ({ page }) => {
   const access = await login(page, 'admin')
-  await nav(page, 'Môi trường và runner').click()
+  await nav(page, 'Cấu hình triển khai').click()
   const policy = page.getByRole('form', { name: 'Chính sách APK' })
   await policy.getByLabel('Package name').fill('com.releasepass.phase5')
   const savePolicy = page.waitForResponse((entry) => entry.url().endsWith('/apk-policy') && entry.request().method() === 'PUT')
@@ -113,7 +113,7 @@ test('registers and binds a runner, removes the token on close, and validates de
 
 test('edits card policy, revokes online, and filters the audit record', async ({ page }) => {
   await login(page, 'admin')
-  await nav(page, 'Thẻ và chính sách').click()
+  await nav(page, 'Quản lý thẻ').click()
   await page.getByRole('button', { name: 'Xem thẻ' }).first().click()
   const card = page.getByRole('region', { name: 'Chi tiết thẻ' })
   await expect(card.getByRole('region', { name: 'Public key theo phiên bản' })).toBeVisible()
