@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { openAssignedRequest, signRequest } from './signing-flow'
 
 async function signIn(page: Page, username = 'dev1') {
   await page.goto('/')
@@ -201,7 +202,9 @@ test('dev_appr cannot sign their own submitted request through the UI or API', a
   await expect(page.getByRole('heading', { name: '403 — Không có quyền truy cập' })).toBeVisible()
 })
 
-test('starts a rollback from device history and sends it for a new approval', async ({ page }) => {
+test('starts a rollback from device history, signs a new approval and runs it', async ({ page }) => {
+  test.setTimeout(60_000)
+  const reason = 'Khôi phục bản staging đã kiểm tra'
   await signIn(page)
   const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
   await nav.getByRole('link', { name: 'Lịch sử' }).click()
@@ -213,12 +216,29 @@ test('starts a rollback from device history and sends it for a new approval', as
   await page.getByRole('button', { name: 'Tiếp tục' }).click()
   await page.getByRole('form').getByLabel('Người duyệt').selectOption({ label: 'appr1' })
   await page.getByRole('button', { name: 'Tiếp tục' }).click()
-  await page.getByLabel('Lý do').fill('Khôi phục bản staging đã kiểm tra')
+  await page.getByLabel('Lý do').fill(reason)
   await page.getByRole('button', { name: 'Lưu bản nháp' }).click()
   await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu' })).toBeVisible()
   await expect(page.getByText('Rollback', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Gửi duyệt' }).click()
   await expect(page.getByText('Chờ duyệt', { exact: true })).toBeVisible()
+
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
+  await page.getByRole('button', { name: 'Đăng xuất' }).click()
+  await login(page, 'appr1')
+  await nav.getByRole('link', { name: 'Chờ duyệt', exact: true }).click()
+  await openAssignedRequest(page, reason)
+  await signRequest(page)
+  await page.getByRole('link', { name: 'Chuẩn bị triển khai' }).click()
+  const prepare = page.getByRole('form', { name: 'Chuẩn bị triển khai' })
+  await expect(prepare.getByLabel('Lượt duyệt còn hiệu lực').locator('option:checked')).toHaveText(reason)
+  await prepare.getByLabel('Runner').selectOption({ index: 1 })
+  await prepare.getByRole('button', { name: 'Chuẩn bị', exact: true }).click()
+  const detail = page.getByRole('region', { name: 'Chi tiết triển khai' })
+  await expect(detail.getByText('Khôi phục phiên bản lên Android staging')).toBeVisible()
+  await detail.getByRole('button', { name: 'Triển khai lên Android staging', exact: true }).click()
+  await detail.getByRole('button', { name: 'Xác nhận triển khai lên Android staging (giả lập)' }).click()
+  await expect(detail.getByText('Thành công', { exact: true })).toBeVisible({ timeout: 15_000 })
 })
 
 test('MSW blocks self-approval and stale or invalid transitions and replays the original response', async ({ page }) => {

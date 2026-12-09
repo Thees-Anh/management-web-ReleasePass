@@ -33,7 +33,7 @@ export function AuditPage({ user }: { user: Me }) {
         </select>
       </label>
       <p className="text-sm text-muted-foreground">Bộ lọc áp dụng cho tối đa {limit} sự kiện gần nhất đã tải.</p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="space-y-1 text-sm font-medium"><span>Dự án audit</span>
           <select className="read-select" value={filters.project} onChange={(event) => setFilters({ ...filters, project: event.target.value })}>
             <option value="">Tất cả</option>

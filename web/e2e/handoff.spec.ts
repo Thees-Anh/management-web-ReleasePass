@@ -244,6 +244,7 @@ test('wrong card closes signing and only the signer can revoke through the bridg
   const revoke = page.frameLocator('iframe[src*="/frame/revoke-approval?"]')
   await revoke.getByRole('button', { name: 'Kết nối thẻ', exact: true }).click()
   await revoke.getByRole('button', { name: 'Mô phỏng xác thực PIN và ký hủy' }).click()
-  await expect(page.getByRole('region', { name: 'Ký hủy lượt duyệt' })).toContainText('Đã hủy lượt duyệt')
+  await expect(page.getByRole('region', { name: 'Ký hủy lượt duyệt' }))
+    .toContainText('Đã hủy lượt duyệt', { timeout: 12_000 })
   await expect(page.getByRole('button', { name: 'Hủy lượt duyệt', exact: true })).toHaveCount(0)
 })

@@ -7,6 +7,70 @@ async function expectViewport(page: Page) {
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport)
 }
 
+const fixtureId = (id: number) => '00000000-0000-4000-8000-' + String(id).padStart(12, '0')
+const projectPath = '/projects/' + fixtureId(101)
+const requestPath = '/requests/' + fixtureId(501)
+const mainRoutes = {
+  admin: [
+    '/dashboard', '/change-password', '/admin/users', '/admin/users/' + fixtureId(1),
+    '/admin/projects', '/admin/projects/' + fixtureId(101), '/admin/projects/' + fixtureId(101) + '?tab=release',
+    '/admin/environments', '/admin/cards', '/admin/cards/new', '/admin/quota-grants', '/admin/audit', '/admin/diagnostics',
+  ],
+  dev1: [
+    projectPath + '/artifacts', projectPath + '/requests', projectPath + '/history',
+    requestPath, requestPath + '/compare', requestPath + '/verification', requestPath + '/history',
+  ],
+  appr1: [
+    '/approvals/inbox', requestPath + '/sign', '/my-card', '/my-card/profile',
+    '/my-card/pin', '/my-quota', '/my-receipts', '/deployments', '/deployments/' + fixtureId(801),
+  ],
+}
+
+for (const width of [1440, 1280, 768, 390]) {
+  for (const scale of [1, 2]) {
+    test.describe(`main routes at ${width}px and ${scale * 100}% zoom layout`, () => {
+      // Match the CSS viewport and device pixel ratio of browser zoom at 200%.
+      test.use({ viewport: { width: width / scale, height: 900 / scale }, deviceScaleFactor: scale })
+      test('routes and controls fit the available width', async ({ page }) => {
+        test.setTimeout(120_000)
+        await page.goto('/login')
+        await expectViewport(page)
+        await page.getByRole('button', { name: 'Đăng nhập' }).click({ trial: true })
+        for (const [username, routes] of Object.entries(mainRoutes)) {
+          if (username !== 'admin') {
+            await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
+            await page.getByRole('button', { name: 'Đăng xuất' }).click()
+          }
+          await page.getByLabel('Tên đăng nhập').fill(username)
+          await page.getByLabel('Mật khẩu', { exact: true }).fill('releasepass-demo')
+          await page.getByRole('button', { name: 'Đăng nhập' }).click()
+          await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
+          for (const path of routes) await test.step(path, async () => {
+            await page.evaluate((url) => {
+              history.pushState(null, '', url)
+              dispatchEvent(new PopStateEvent('popstate'))
+            }, path)
+            await expect(page).toHaveURL((url) => url.pathname + url.search === path)
+            const main = page.getByRole('main')
+            await expect(main.getByRole('heading', { level: 1 }).first()).toBeVisible()
+            await expect(main.getByText('403 — Không có quyền truy cập')).toHaveCount(0)
+            const buttons = main.locator('button:visible:enabled')
+            // Scrollable data tables intentionally contain their own horizontal overflow.
+            const overflowing = await buttons.evaluateAll((items) => items.filter((button) => {
+              if (button.closest('table')) return false
+              const { left, right } = button.getBoundingClientRect()
+              return left < -1 || right > document.documentElement.clientWidth + 1
+            }).map((button) => button.textContent))
+            expect(overflowing).toEqual([])
+            await expectViewport(page)
+            if (await buttons.count()) await buttons.first().click({ trial: true })
+          })
+        }
+      })
+    })
+  }
+}
+
 async function expectContrast(locator: Locator) {
   const ratio = await locator.evaluate((element) => {
     const ctx = document.createElement('canvas').getContext('2d')!
@@ -86,6 +150,14 @@ for (const width of [1440, 1280, 768, 390]) {
     await expect(table.getByRole('columnheader', { name: 'Phiên bản' })).toBeAttached()
     expect(await table.evaluate((element) => element.clientWidth)).toBeLessThan(width)
     await expectViewport(page)
+    const upload = page.getByRole('button', { name: 'Tải APK', exact: true })
+    await upload.focus()
+    await page.keyboard.press('Enter')
+    const uploadDrawer = page.getByRole('dialog', { name: 'Tải APK' })
+    await expect(uploadDrawer.getByRole('button', { name: 'Đóng' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(uploadDrawer).toBeHidden()
+    await expect(upload).toBeFocused()
     if (width < 768) await page.getByRole('button', { name: 'Mở điều hướng' }).click()
     await navigation.getByRole('link', { name: 'Yêu cầu phát hành' }).click()
     await page.getByRole('button', { name: 'Tạo yêu cầu' }).click()

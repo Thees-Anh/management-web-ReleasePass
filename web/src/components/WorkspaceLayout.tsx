@@ -104,7 +104,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
             <Menu size={22} aria-hidden="true" />
           </Button>
           <ProjectSwitcher projects={allowed?.map((item) => ({ ...item, roles: describeRole(user, item.id) }))} value={project?.id ?? ''} loading={projects.isPending} onChange={changeProject} />
-          {role && <span title={role} className="max-w-[28%] shrink-0 rounded-full bg-primary-soft px-2 py-1 text-xs font-semibold text-primary-hover">{role}</span>}
+          {role && <span title={role} className="sr-only min-[320px]:not-sr-only max-w-[28%] shrink-0 rounded-full bg-primary-soft px-2 py-1 text-xs font-semibold text-primary-hover">{role}</span>}
           <AccountMenu user={user} />
         </header>
         <main onChangeCapture={(event) => {
@@ -114,7 +114,7 @@ export function WorkspaceLayout({ user }: { user: Me }) {
           }
         }} onResetCapture={(event) => {
           if (event.target instanceof HTMLFormElement) editedForms.current.delete(event.target)
-        }} id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 space-y-6 p-6 xl:p-8">
+        }} id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 space-y-6 p-3 min-[320px]:p-6 xl:p-8">
           <CardServiceChip backend={offline ? 'offline' : health.data?.status === 'ok' ? 'online' : 'unknown'}
             bridge={isMockMode ? 'online' : 'unknown'} reader={isMockMode ? 'online' : 'unknown'} mock={isMockMode} />
           <MaintenanceBanner />

@@ -1,21 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { extendedApi } from '@/api/endpoints/phase-six'
-import { CopyField, EpochTime, QueryView, ReadPage, StatusBadge } from '@/components/ReadUI'
-import { features } from '@/config/features'
+import { CopyField, EpochTime, QueryView, StatusBadge } from '@/components/ReadUI'
 import type { Profile } from '@/types/extended'
-import { Unavailable } from './Unavailable'
-
-export function ProfilePage() {
-  return features.profileV3 ? <ProfileContent /> : <Unavailable title="Hồ sơ người duyệt" />
-}
-
-function ProfileContent() {
-  const query = useQuery({ queryKey: ['my-profile'], queryFn: ({ signal }) => extendedApi.profile(signal) })
-  return <ReadPage title="Hồ sơ người duyệt">
-    <QueryView query={query}>{(profile) => <ProfileDetails profile={profile} />}</QueryView>
-  </ReadPage>
-}
 
 export function ProfilePhoto({ profile }: { profile: Profile }) {
   const photo = useQuery({ queryKey: ['my-profile-photo', profile.photo_sha256], enabled: !!profile.photo_sha256,

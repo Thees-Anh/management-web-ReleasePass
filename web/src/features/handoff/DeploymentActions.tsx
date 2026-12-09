@@ -195,7 +195,7 @@ export function DeploymentDetail({ id, user, projectId, deviceId, standalone = f
           <button className="read-button" type="button" disabled={frozen || !!maintenance || !!verification.error || !verification.data?.can_deploy}
             onClick={() => setHandoffOpen(true)}>Triển khai lên {deviceName}</button>
           {handoffOpen && !frozen && !maintenance && verification.data?.can_deploy && !verification.error &&
-            <HandoffPanel kind="run" id={item.id} username={user.username} onClose={() => setHandoffOpen(false)}
+            <HandoffPanel id={item.id} username={user.username} onClose={() => setHandoffOpen(false)}
               simulateLabel={`Xác nhận triển khai lên ${deviceName} (giả lập)`} />}
         </>}
       </section>

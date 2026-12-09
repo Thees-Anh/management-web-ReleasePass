@@ -30,9 +30,18 @@ test('starts in mock mode and intercepts the health request', async ({ page }) =
 for (const user of users) {
   test(`${user.name} sees authorized navigation and loses session on reload`, async ({ page }) => {
     await page.goto('/')
+    const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
     await login(page, user.name)
     await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
+    const links = await nav.getByRole('link').evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    expect(new Set(links).size).toBe(links.length)
+    const { token } = await (await loginResponse).json() as { token: string }
+    expect(await page.evaluate((secret) => {
+      const contains = (storage: Storage) => Object.entries(storage).some(([key, value]) =>
+        key.includes(secret) || value.includes(secret))
+      return contains(localStorage) || contains(sessionStorage) || decodeURIComponent(location.href).includes(secret)
+    }, token)).toBe(false)
     await expect(nav.getByRole('link', { name: 'Người dùng' })).toHaveCount(user.admin ? 1 : 0)
     await expect(nav.getByRole('link', { name: 'Chờ duyệt' })).toHaveCount(user.approver ? 1 : 0)
     await expect(page.getByLabel('Dự án').locator('option')).toHaveCount(user.allProjects ? 2 : 1)

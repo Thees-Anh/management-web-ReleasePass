@@ -49,6 +49,65 @@ async function newPending(page: Page, token: string, approverId: string) {
 }
 const approvalPath = (requestId: string) => '/release-requests/' + requestId + '/approvals'
 
+test('§6.1 assigns different capabilities in two new projects', async ({ page }) => {
+  await open(page)
+  const admin = await tokenFor(page, 'admin')
+  const roles = ['DEVELOPER', 'APPROVER'] as const
+  const projects: string[] = []
+  const users: string[] = []
+  for (const suffix of ['a', 'b']) {
+    const created = await post(page, '/projects', admin, { name: 'Nghiệm thu ' + suffix })
+    expect(created.status).toBe(201)
+    projects.push(String(created.body.id))
+    const account = await post(page, '/users', admin, { username: 'acceptance-' + suffix, password: 'releasepass-demo' })
+    expect(account.status).toBe(201)
+    users.push(String(account.body.id))
+  }
+  for (const [index, role] of roles.entries()) {
+    for (const user_id of users) {
+      const membership = await post(page, '/projects/' + projects[index] + '/members', admin, { user_id, role })
+      expect(membership.status).toBe(200)
+    }
+  }
+  const me = await http(page, '/me', { token: await tokenFor(page, 'acceptance-a') })
+  expect(me.body.projects).toEqual(expect.arrayContaining(projects.map((project_id, index) =>
+    expect.objectContaining({ project_id, roles: [roles[index]] }))))
+  await uiLogin(page, 'acceptance-a')
+  const picker = page.getByLabel('Dự án', { exact: true })
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng chính' })
+  await picker.selectOption(projects[0])
+  await expect(navigation.getByRole('link', { name: 'Kho APK' })).toBeVisible()
+  await picker.selectOption(projects[1])
+  await expect(navigation.getByRole('link', { name: 'Kho APK' })).toHaveCount(0)
+  await expect(navigation.getByRole('link', { name: 'Chờ duyệt' })).toHaveCount(1)
+})
+
+test('§6.2–3 denies cross-role mutations and direct Approver admin navigation', async ({ page }) => {
+  await open(page)
+  const dev = await tokenFor(page, 'dev1')
+  const approver = await tokenFor(page, 'appr1')
+  const admin = await tokenFor(page, 'admin')
+  const requestId = await newPending(page, dev, id(3))
+  for (const token of [dev, admin]) {
+    expect(await challengeFor(page, requestId, token, id(900))).toMatchObject({ status: 403 })
+    expect(await post(page, '/deployments/prepare', token, { approval_id: id(802), runner_id: runner }))
+      .toMatchObject({ status: 403 })
+  }
+  for (const token of [approver, admin]) {
+    expect(await http(page, '/artifacts?project_id=' + project, { token, method: 'POST', bytes: [80, 75],
+      key: crypto.randomUUID() })).toMatchObject({ status: 403 })
+  }
+  expect(await post(page, '/release-requests', approver, { ...sampleDraft, approver_id: id(4) }))
+    .toMatchObject({ status: 403 })
+  expect(await http(page, '/users', { token: approver })).toMatchObject({ status: 403 })
+  await uiLogin(page, 'appr1')
+  await page.evaluate(() => {
+    history.pushState(null, '', '/admin/users')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await expect(page.getByRole('heading', { name: '403 — Không có quyền truy cập' })).toBeVisible()
+})
+
 async function challengeFor(page: Page, requestId: string, token: string, cardId: string, grouped = false, comparisonVersion?: string) {
   const comparison = await http(page, '/release-requests/' + requestId + '/comparison', { token })
   return post(page, `${grouped ? '/v2' : ''}/release-requests/${requestId}/signing-challenges`, token, {
@@ -154,6 +213,12 @@ test('acceptance HTTP denies another preparer and freeze blocks submit, prepare 
   const jobId = String(job.body.id)
   expect((await http(page, '/deployments/' + jobId, { token: peer })).status).toBe(200)
   expect(await post(page, '/mock/handoff/run/' + jobId, peer)).toMatchObject({ status: 403, code: 'PREPARER_MISMATCH' })
+  const memberPath = '/projects/' + project + '/members'
+  expect((await http(page, memberPath + '/' + id(4) + '/APPROVER', {
+    token: admin, method: 'DELETE', key: crypto.randomUUID(),
+  })).status).toBe(204)
+  expect(await post(page, '/mock/handoff/run/' + jobId, preparer)).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+  expect((await post(page, memberPath, admin, { user_id: id(4), role: 'APPROVER' })).status).toBe(200)
   await uiLogin(page, 'appr1')
   await page.getByRole('navigation').getByRole('link', { name: 'Triển khai', exact: true }).click()
   await page.getByLabel('Xem lượt triển khai').selectOption(jobId)

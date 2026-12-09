@@ -3,7 +3,6 @@ export const verificationLab = import.meta.env.DEV && (isMockMode || import.meta
 
 export const features = {
   members: true,
-  profileV3: true,
   quota: true,
   quotaGrants: true,
   apkCompare: true,

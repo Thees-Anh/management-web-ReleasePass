@@ -141,3 +141,39 @@ Có 22 dòng trong mã nguồn, migration, test, mock và kiểu sinh từ OpenA
 - Ruff backend, script E2E và hai simulator kiểm tra đạt. Ruff khi quét toàn bộ `tools/` báo một lỗi E501 ở `tools/apk_fixtures/build_fixtures.py:190`. Mypy đạt trên 61 tệp nguồn. Xuất OpenAPI thành công, nội dung hợp đồng giữ nguyên.
 - Toàn bộ pytest trên PostgreSQL đạt 253 ca trong 10 phút 28 giây, với một cảnh báo deprecation của Starlette TestClient. Chạy lại riêng hai ca ký đồng thời sau khi bổ sung kiểm tra mã lỗi và lý do từ chối, cả hai đạt.
 - Tìm kiếm phân biệt hoa thường không thấy `OPERATOR` hoặc `AUDITOR` trong `backend/app` và `tools/`. Migration lịch sử và các test bảo vệ tương thích vẫn dùng tên role cũ.
+
+## Web — Nghiệm thu ba vai trò
+
+| Kịch bản | Spec | Kết quả |
+| --- | --- | --- |
+| §6.1 Hai dự án, hai tài khoản, capability và menu theo dự án | `e2e/acceptance.spec.ts` | Đạt |
+| §6.2 Developer tải APK, gửi yêu cầu, bị cấm ký/prepare. Phần real kiểm thêm gọi HTTP để run, claim và quản trị | `e2e/developer.spec.ts`, `e2e/acceptance.spec.ts`, `e2e-real/release.spec.ts` | Đạt |
+| §6.3 Approver nhận yêu cầu, ký, prepare/run. Upload, tạo yêu cầu và quản trị bị chặn | `e2e/handoff.spec.ts`, `e2e/acceptance.spec.ts`, `e2e-real/release.spec.ts` | Đạt |
+| §6.4 Requester kiêm Approver không tự duyệt/tự cài. Admin thuần không có quyền upload/ký/prepare | `e2e/developer.spec.ts`, `e2e/acceptance.spec.ts` | Đạt |
+| §6.5 Nhận hạn mức riêng, kết nối theo Card ID, đổi PIN, sai chủ thẻ, commit sai preparer hoặc mất vai trò | `e2e/extended.spec.ts`, `e2e/handoff.spec.ts`, `e2e/admin.spec.ts`, `e2e/acceptance.spec.ts` | Đạt |
+| §6.6 Revoke, freeze, quorum, hết hạn, APK khác, replay, phiên hết hạn, revision 409, UNKNOWN | `e2e/acceptance.spec.ts`, `e2e/developer.spec.ts`, `e2e/foundation.spec.ts`, `e2e/handoff.spec.ts` | Đạt |
+| §8.9.4 Tạo tài khoản, gán membership, tạo ảnh Oracle trống, cấp thẻ, đăng nhập chủ, kết nối, đổi PIN. Thử ảnh thẻ đã cấp cho người khác, sai chủ và thẻ khóa | `e2e/admin.spec.ts` | Đạt trên bridge mock |
+| §8.9.5 Nhận hạn mức, ký và điều hướng đến prepare/run. Rollback bắt đầu từ lịch sử, ký lượt duyệt mới, prepare và chạy đến thành công | `e2e/handoff.spec.ts`, `e2e/developer.spec.ts` | Đạt trên mock |
+| §8.9.6 Menu Admin, Developer, Approver và multi-role không lặp liên kết | `e2e/foundation.spec.ts` | Đạt |
+| §7.10, §8.9.3–7 Route chính tại 1440/1280/768/390 px, bố cục tương đương zoom 200%, điều hướng bằng bàn phím, focus trở về nút mở drawer/dialog, phản hồi qua vùng live | `e2e/accessibility.spec.ts`, `e2e/admin.spec.ts` | Đạt cả tám tổ hợp sau khi sửa tràn ngang ở Audit |
+| PostgreSQL và FastAPI thật, `appr1` ký bằng `card_sim`, prepare qua web, chạy bằng `runner_sim`, API trả `SUCCEEDED`; `dev1` nhận 403 với các thao tác cấm | `e2e-real/release.spec.ts` | Đạt |
+
+- Ma trận bố cục mô phỏng zoom 200% bằng viewport CSS bằng một nửa và DPR 2 trong Chrome. Kiểm tràn ngang ở cấp tài liệu và mép các nút ngoài bảng có vùng cuộn riêng. Các ca bàn phím và focus thao tác trực tiếp trên drawer tải APK, drawer điều hướng và dialog.
+- Quét bundle và nguồn web. Ô mật khẩu phục vụ xác thực tài khoản; chuỗi `id:"pin"` thuộc metadata cột/tab. PIN được xử lý trong iframe BridgeFrame. Kiểm thử sau đăng nhập không thấy token phiên trong localStorage, sessionStorage hoặc URL. `BridgeFrame.test.tsx` xác nhận kiểm origin, cửa sổ nguồn, kiểu/phiên bản, flow và operation ID trước khi đối soát.
+- Bỏ nhánh handoff nhận quota đã được BridgeFrame thay thế và màn hồ sơ độc lập đã được tích hợp vào Thẻ của tôi. Hướng dẫn và simulator triển khai vẫn được gọi trong luồng run. Các ca chặn nhận quota sai chủ/thẻ hoặc replay vẫn dùng mock HTTP.
+
+| Lệnh trong `web/` | Kết quả lần chạy kiểm chứng |
+| --- | --- |
+| `npm run lint` | Đạt |
+| `npm run typecheck` | Đạt |
+| `npm run test` | 88/88 ca trong 18 file |
+| `npm run build` | Đạt. Vite cảnh báo chunk JS 599 kB sau minify |
+| `npm run test:e2e -- --workers=2` | 65/65 ca với kênh Chrome có sẵn |
+| `npm run test:e2e:real` | 2/2 ca với kênh Chrome có sẵn |
+
+Lần chạy đồng thời các bộ test gặp timeout trên Windows. Lần chạy tuần tự xác nhận kết quả ở trên. Playwright để lại tiến trình Vite/Uvicorn trong môi trường này, nên đã dừng các tiến trình do lần chạy test tạo ra. Watchdog backend ghi `ProgrammingError` lúc teardown sau khi schema test bị xóa. Hai ca real đã qua trước thời điểm đó.
+
+### Còn mở
+
+- Nghiệm thu Oracle/PCSC với bridge và thẻ thật, gồm cấp thẻ, PIN, hạn mức, chữ ký và đối soát biên nhận.
+- Nghiệm thu runner/ADB trên thiết bị thật, gồm triển khai, rollback và xử lý job UNKNOWN.
