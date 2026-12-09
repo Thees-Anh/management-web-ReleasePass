@@ -3,11 +3,11 @@ import { z } from 'zod'
 import type { ApkPolicy, AuditEvent, CardKey, Runner, User } from '@/types/admin'
 import type { Card, Device, Environment, Me, Project } from '@/types/phase-one'
 import { authenticated, digest, failure, invalidField, invalidFields, mutation, now, projectResponse, readableJson, responseHeaders, sessions } from './http'
-import { accounts, cards, devices, environments, jobs, mockArtifacts, projects } from './seed'
+import { accounts, cards, devices, environments, jobs, mockArtifacts, projects, refreshAccess } from './seed'
 
 const text = z.string().trim().min(1, 'Trường này bắt buộc.')
 const nameInput = z.object({ name: text })
-const roleInput = z.enum(['DEVELOPER', 'APPROVER', 'OPERATOR', 'AUDITOR'])
+const roleInput = z.enum(['DEVELOPER', 'APPROVER'])
 const cardDays = z.number().int().min(1).max(365)
 const passwordDigests = new Map<string, { salt: string; hash: string }>()
 const runners: Runner[] = devices.flatMap((device, index) => device.runner_id ? [{
@@ -30,6 +30,12 @@ const audit: AuditEvent[] = [{
 
 function credentialDigest(salt: string, value: string) {
   return digest(new TextEncoder().encode(salt + value).buffer as ArrayBuffer)
+}
+
+export async function storePassword(id: string, value: string) {
+  const salt = crypto.randomUUID()
+  const hash = await credentialDigest(salt, value)
+  passwordDigests.set(id, { salt, hash })
 }
 
 export async function checkPassword(id: string, value: string, seedPassword: string) {
@@ -78,6 +84,7 @@ function membership(request: Request, actor: Me, projectId: string, userId: stri
   if (remove ? current < 0 : current >= 0) return failure(request, 409, 'INVALID_STATE', 'Vai trò đã thay đổi.')
   if (remove) user.memberships.splice(current, 1)
   else user.memberships.push({ project_id: projectId, project_name: project.name, role })
+  refreshAccess(user)
   const headers = recordAudit(request, actor, remove ? 'membership.remove' : 'membership.assign', 'user', userId, projectId, { role })
   if (remove) return new HttpResponse(null, { status: 204, headers })
   return HttpResponse.json({ id: user.id, username: user.username, display_name: null,
@@ -95,8 +102,27 @@ function cardRead(request: Request, id: string, read: (card: Card) => Card | Car
 
 const policies = ['rotation', 'pin'] as const
 export const adminHandlers = [
-  http.get('/api/users', ({ request }) => admin(request, () =>
-    HttpResponse.json(accounts.map(viewUser), { headers: responseHeaders(request) }))),
+  http.get('/api/users', ({ request }) => admin(request, () => {
+    const params = new URL(request.url).searchParams
+    const query = params.get('query')?.toLowerCase() ?? ''
+    const active = params.get('active')
+    const offset = Number(params.get('offset') ?? 0)
+    const limit = Number(params.get('limit') ?? accounts.length)
+    if (!Number.isInteger(offset) || offset < 0) return invalidField(request, 'offset', 'Vị trí không hợp lệ.')
+    if (params.has('limit') && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+      return invalidField(request, 'limit', 'Giới hạn từ 1 đến 100.')
+    }
+    const items = accounts.filter((account) => account.username.toLowerCase().includes(query)
+      && (active === null || String(account.active) === active)).sort((a, b) => a.username.localeCompare(b.username))
+    return HttpResponse.json(items.slice(offset, offset + limit).map(viewUser), { headers: responseHeaders(request) })
+  })),
+  http.get('/api/users/:id', ({ request, params }) => admin(request, () => {
+    const account = accounts.find((item) => item.id === params.id)
+    if (!account) return missing(request)
+    return HttpResponse.json({ ...viewUser(account), memberships: account.memberships,
+      has_active_card: cards.some((card) => card.owner_id === account.id && card.status === 'ACTIVE') },
+    { headers: responseHeaders(request) })
+  })),
   http.post('/api/users', ({ request }) => write(request, z.object({ username: text, password: z.string().min(1) }).strict(),
     async ({ username, password }, actor) => {
       const salt = crypto.randomUUID()
@@ -104,7 +130,7 @@ export const adminHandlers = [
       if (accounts.some((item) => item.username === username)) {
         return failure(request, 409, 'INVALID_STATE', 'Tên đăng nhập đã tồn tại.')
       }
-      const user: Me = { id: crypto.randomUUID(), username, active: true, is_admin: false, memberships: [] }
+      const user: Me = { id: crypto.randomUUID(), username, active: true, is_admin: false, memberships: [], projects: [], system_capabilities: [] }
       accounts.push(user)
       passwordDigests.set(user.id, { salt, hash })
       return HttpResponse.json(viewUser(user), { status: 201, headers: recordAudit(request, actor, 'user.create', 'user', user.id, null, { username }) })

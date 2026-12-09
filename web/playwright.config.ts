@@ -9,6 +9,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'npm run dev:mock -- --port 4173 --strictPort',
+    env: { VITE_BRIDGE_ORIGIN: 'http://127.0.0.1:4173' },
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
   },

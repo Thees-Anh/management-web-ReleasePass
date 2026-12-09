@@ -1,17 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { extendedApi } from '@/api/endpoints/phase-six'
-import { readApi } from '@/api/endpoints/phase-two'
-import { createJsonMutationIntent } from '@/api/idempotency'
-import { useSession } from '@/auth/session-context'
 import { CopyField, EmptyState, EpochTime, HashText, QueryView, ReadPage, ReadTable } from '@/components/ReadUI'
 import { features } from '@/config/features'
-import { KeyedAdminForm } from '@/features/admin/AdminForm'
-import { MutationFeedback } from '@/features/developer/MutationFeedback'
-import { useIdempotentMutation } from '@/features/developer/useIdempotentMutation'
-import { HandoffPanel } from '@/features/handoff/HandoffPanel'
+import { PersonalCardFrame } from '@/features/cards/PersonalCardFrame'
+import { Tabs } from '@/components/ui/Tabs'
 import { pollAllowed } from '@/features/handoff/polling'
-import { ReasonDialog } from '@/features/handoff/ReasonDialog'
 import { grantLabels, type Grant, type Quota, type Transaction } from '@/types/extended'
 import type { Me } from '@/types/phase-one'
 import { Unavailable } from './Unavailable'
@@ -25,20 +19,40 @@ export function MyQuotaPage({ user }: { user: Me }) {
 }
 
 function QuotaContent({ user }: { user: Me }) {
+  const [tab, setTab] = useState('grants')
+  const [read, setRead] = useState(false)
+  const [cardReading, setCardReading] = useState<{ card: string; balance: string; timestamp: number }>()
   const query = useQuery({ queryKey: ['my-quota'], queryFn: ({ signal }) => extendedApi.quota(signal),
     refetchInterval: ({ state }) => pollAllowed(state.error) ? 5000 : false, refetchIntervalInBackground: false })
   return <ReadPage title="Hạn mức ký">
     <QueryView query={query}>{(quota) => <>
       <Balance quota={quota} />
-      <Grants key={quota.card_id} card={quota.card_id} user={user} />
-      <Transactions />
+      {cardReading?.card === quota.card_id && <p role="status">
+        Đọc từ thẻ lúc <EpochTime seconds={cardReading.timestamp} /> · {quantity(cardReading.balance)} lượt
+        {BigInt(cardReading.balance) !== BigInt(quota.balance) && ' · Khác số dư đã đối soát'}
+      </p>}
+      {!read && <button type="button" className="read-button" onClick={() => setRead(true)}>Đọc lại từ thẻ</button>}
+      {read && <PersonalCardFrame autoOpen flow="connect" id={quota.card_id} label="Mở dịch vụ thẻ"
+        onStatus={(event) => {
+          if (event.status === 'card_connected' && event.card_id === quota.card_id && event.owner_user_id === user.id) {
+            setCardReading(event.quota_balance === undefined ? undefined
+              : { card: quota.card_id, balance: event.quota_balance, timestamp: Math.floor(Date.now() / 1000) })
+            void query.refetch()
+            setRead(false)
+          }
+          if (event.status === 'cancelled') setRead(false)
+        }} reconcile={() => void query.refetch()} />}
+      <Tabs label="Hạn mức ký" value={tab} onChange={setTab} items={[
+        { id: 'grants', label: 'Chờ nhận', content: <Grants key={quota.card_id} card={quota.card_id} blocked={quota.sync_status !== 'SYNCED'} /> },
+        { id: 'history', label: 'Lịch sử', content: <Transactions /> },
+      ]} />
     </>}</QueryView>
   </ReadPage>
 }
 
 function Balance({ quota }: { quota: Quota }) {
   return <section className="panel space-y-3" aria-label="Số dư đã đối soát">
-    <h2 className="section-title">Số dư đã đối soát</h2>
+    <h2 className="section-title">Lượt còn lại</h2>
     <p className="text-3xl font-semibold"><span>{quantity(quota.balance)}</span> <span className="text-base font-medium">lượt ký</span></p>
     <p>Đối soát lúc <EpochTime seconds={quota.as_of} /> · {quota.pending_transactions} giao dịch chờ</p>
     {quota.sync_status === 'PENDING_RECONCILIATION' && <p role="status" className="text-amber-900">Đã dùng trên thẻ, chờ đối soát.</p>}
@@ -109,76 +123,51 @@ function Evidence({ item }: { item: Transaction }) {
   </details>
 }
 
-export function QuotaGrantsPage() {
-  return features.quotaGrants ? <AdminGrants /> : <Unavailable title="Cấp hạn mức" />
-}
-
-function AdminGrants() {
-  const [selected, select] = useState('')
-  const cards = useQuery({ queryKey: ['cards'], queryFn: ({ signal }) => readApi.cards(signal) })
+function Grants({ card, blocked }: { card: string; blocked: boolean }) {
   const client = useQueryClient()
-  return <ReadPage title="Cấp hạn mức"><section className="panel space-y-4">
-    <QueryView query={cards}>{(items) => items.length === 0 ? <EmptyState>Chưa có thẻ đăng ký.</EmptyState> : <>
-      <label className="block max-w-xl space-y-1 text-sm font-medium"><span>Thẻ và chủ thẻ</span>
-        <select className="read-select" value={selected} onChange={(event) => select(event.target.value)}>
-          <option value="">Chọn thẻ</option>{items.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.owner_id}</option>)}
-        </select>
-      </label>
-      {selected && <KeyedAdminForm key={selected} title="Tạo khoản cấp" submitLabel="Tạo khoản cấp"
-        fields={[
-          { name: 'amount', label: 'Số lượt ký', pattern: '[1-9][0-9]*' },
-          { name: 'reason', label: 'Lý do' },
-          { name: 'claim_expires_at', label: 'Hạn nhận (giờ Việt Nam)', type: 'datetime-local' },
-        ]} serialize={(data) => ({ amount: String(data.get('amount')), reason: String(data.get('reason')).trim(),
-          claim_expires_at: Date.parse(String(data.get('claim_expires_at')) + ':00+07:00') / 1000 })}
-        action={(intent) => extendedApi.createGrant(selected, intent)}
-        onSaved={() => void client.invalidateQueries({ queryKey: ['quota-grants', selected] })} />}
-    </>}</QueryView>
-  </section>{selected && <Grants key={selected} card={selected} />}</ReadPage>
-}
-
-function Grants({ card, user }: { card: string; user?: Me }) {
-  const [pages, setPages] = useState<string[]>([])
+  const [submitted, setSubmitted] = useState(false)
   const [status, setStatus] = useState('')
   const [selected, select] = useState<Grant>()
-  const cursor = pages.at(-1)
   const query = useQuery({
-    queryKey: ['quota-grants', card, status, cursor],
-    queryFn: ({ signal }) => { const params = new URLSearchParams({ limit: '5' })
-      if (cursor) params.set('cursor', cursor)
-      if (status) params.set('status', status)
-      return extendedApi.grants(card, params, signal)
-    }, refetchInterval: ({ state }) => pollAllowed(state.error) ? 5000 : false, refetchIntervalInBackground: false,
+    queryKey: ['quota-grants', card],
+    queryFn: ({ signal }) => extendedApi.myGrants(signal),
+    refetchInterval: ({ state }) => pollAllowed(state.error) ? 5000 : false, refetchIntervalInBackground: false,
   })
+  const current = query.data?.find((item) => item.id === selected?.id)
+  const eligible = (item: Grant) => item.card_id === card && item.status === 'PENDING_ACCEPTANCE'
+    && item.claim_expires_at > Date.now() / 1000 && !blocked
   return <section className="panel space-y-4">
     <h2 className="section-title">Khoản cấp hạn mức</h2>
     <label className="block max-w-xs space-y-1 text-sm font-medium"><span>Trạng thái khoản cấp</span>
-      <select className="read-select" value={status} onChange={(event) => { setStatus(event.target.value); setPages([]) }}>
+      <select className="read-select" value={status} onChange={(event) => { setStatus(event.target.value); select(undefined) }}>
         <option value="">Tất cả</option>{Object.entries(grantLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-    <QueryView query={query}>{(page) => <>
-      {page.items.length === 0 ? <EmptyState>Chưa có khoản cấp phù hợp.</EmptyState> :
-        <ReadTable label="Khoản cấp hạn mức" headings={['Số lượt', 'Lý do', 'Hạn nhận', 'Trạng thái', 'Thao tác']}>
-          {page.items.map((item) => <tr key={item.id}><td>{quantity(item.amount)}</td><td>{item.reason}</td>
+    <QueryView query={query}>{(grants) => {
+      const items = status ? grants.filter((item) => item.status === status) : grants
+      return <>
+      {items.length === 0 ? <EmptyState>Chưa có khoản cấp phù hợp.</EmptyState> :
+        <ReadTable label="Khoản cấp hạn mức" headings={['Số lượt', 'Lý do', 'Người cấp', 'Hạn nhận', 'Trạng thái', 'Thao tác']}>
+          {items.map((item) => <tr key={item.id}><td>{quantity(item.amount)}</td><td>{item.reason}</td><td>{item.granted_by_username}</td>
             <td><EpochTime seconds={item.claim_expires_at} /></td><td>{grantLabels[item.status]}</td>
-            <td>{item.status === 'PENDING_ACCEPTANCE' && <button type="button" className="read-button"
-              onClick={() => select(item)}>{user ? 'Nhận trên app' : 'Hủy khoản cấp'}</button>}</td></tr>)}
+            <td>{eligible(item) && selected?.id !== item.id && <button type="button" className="read-button"
+              onClick={() => { select(item); setSubmitted(false) }}>Nhận {quantity(item.amount)} lượt</button>}</td></tr>)}
         </ReadTable>}
-      <Pager cursor={cursor} next={page.next_cursor} advance={(next) => setPages([...pages, next])} back={() => setPages(pages.slice(0, -1))} />
-    </>}</QueryView>
-    {selected && (user ? <HandoffPanel kind="grant" id={selected.id} username={user.username} simulate={!!query.data?.items.some((item) => item.id === selected.id && item.status === 'PENDING_ACCEPTANCE')} onClose={() => select(undefined)} />
-      : <CancelGrant item={selected} onClose={() => select(undefined)} />)}
+    </>}}</QueryView>
+    {selected && <section className="space-y-3 rounded-lg border border-border p-4" aria-label="Nhận hạn mức">
+      <p className="font-semibold">{quantity(selected.amount)} lượt · {selected.reason}</p>
+      <p>Hạn nhận <EpochTime seconds={selected.claim_expires_at} /></p>
+      {current?.status === 'ACCEPTED' ? <p role="status">Đã nhận {quantity(selected.amount)} lượt</p>
+        : (submitted || current?.status === 'PENDING_RECONCILIATION' || current?.status === 'CLAIMING') &&
+          <p role="status">Chờ đối soát</p>}
+      {!submitted && current && eligible(current) &&
+        <PersonalCardFrame key={selected.id} autoOpen flow="claim-quota" id={selected.id} label="Mở dịch vụ nhận hạn mức"
+          reconcile={() => {
+            setSubmitted(true)
+            void client.invalidateQueries({ queryKey: ['my-quota'] })
+            void client.invalidateQueries({ queryKey: ['quota-transactions'] })
+            void query.refetch()
+          }} />}
+      <button type="button" className="read-button" onClick={() => select(undefined)}>Đóng khoản cấp</button>
+    </section>}
   </section>
-}
-
-function CancelGrant({ item, onClose }: { item: Grant; onClose: () => void }) {
-  const client = useQueryClient()
-  const { maintenance } = useSession()
-  const refresh = () => void client.invalidateQueries({ queryKey: ['quota-grants', item.card_id] })
-  const mutation = useIdempotentMutation(() => { refresh(); onClose() }, refresh)
-  return <ReasonDialog title="Hủy khoản cấp" confirmLabel="Xác nhận hủy" pending={mutation.pending}
-    disabled={!!maintenance} onClose={onClose} onSubmit={(reason) => mutation.run(
-      createJsonMutationIntent({ reason, expected_version: item.version }),
-      (intent) => extendedApi.cancelGrant(item.id, intent),
-    )}><MutationFeedback {...mutation} disabled={!!maintenance} /></ReasonDialog>
 }

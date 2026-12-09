@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -24,6 +25,10 @@ const traceId = 'read-test-403'
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 beforeEach(async () => {
+  server.use(http.get('/api/me/profile', () => HttpResponse.json({
+    display_name: approver.username,
+    photo_sha256: null,
+  })))
   const intercepted = globalThis.fetch
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     // React Query uses jsdom's AbortSignal here, while MSW wraps Node's fetch.
@@ -49,13 +54,13 @@ function show(page: ReactElement) {
 const cases = [
   {
     title: 'Kho APK', page: <ArtifactsPage projectId={project.id} />,
-    sample: mockArtifacts[0].artifact.version_name, path: '/api/artifacts',
-    empty: [], emptyText: 'Dự án chưa có APK.',
+    sample: mockArtifacts[0].artifact.version_name, path: '/api/projects/:id/artifacts',
+    empty: [], emptyText: 'Chưa có APK trên trang này.',
   },
   {
     title: 'Yêu cầu phát hành', page: <RequestsPage projectId={project.id} />,
-    sample: requests[0].reason, path: '/api/release-requests',
-    empty: [], emptyText: 'Dự án chưa có yêu cầu.',
+    sample: requests[0].reason, path: '/api/v2/release-requests',
+    empty: { items: [], total: 0 }, emptyText: 'Không có yêu cầu khớp bộ lọc.',
   },
   {
     title: 'Chi tiết yêu cầu', page: <RequestPage request={requests[2]} />,
@@ -64,7 +69,7 @@ const cases = [
   },
   {
     title: 'Triển khai', page: <DeploymentsPage project={project} />,
-    sample: 'Thành công', path: '/api/devices/:id/deployments',
+    sample: 'Mã triển khai hiện hành', path: '/api/devices/:id/deployments',
     empty: { current_deployment_id: null, jobs: [] }, emptyText: 'Thiết bị chưa có lượt triển khai.',
   },
   {
@@ -73,8 +78,8 @@ const cases = [
     empty: { requests: [], approvals: [], deployments: [], revocations: [] }, emptyText: 'Chưa có yêu cầu trong lịch sử.',
   },
   {
-    title: 'Thẻ của tôi', page: <MyCardPage userId={approver.id} />,
-    sample: 'Sắp hết hạn · Mở app để kiểm tra.', path: '/api/cards',
+    title: 'Thẻ của tôi', page: <MyCardPage user={approver} />,
+    sample: 'Lượt nhập PIN còn lại: Chưa xác định', path: '/api/cards',
     empty: [], emptyText: 'Bạn chưa có thẻ.',
   },
   {
@@ -102,18 +107,21 @@ describe.each(cases)('$title', ({ page, sample, path, empty, emptyText }) => {
     }, { status: 403, headers: { 'X-Correlation-ID': traceId } })))
     show(page)
     expect(await screen.findByText('403 — Không có quyền truy cập')).toBeVisible()
-    expect(within(screen.getByRole('alert')).getByText(traceId)).toBeVisible()
+    const alert = within(screen.getByRole('alert'))
+    await userEvent.click(alert.getByText('Chi tiết lỗi'))
+    expect(alert.getByText(traceId)).toBeVisible()
   })
 })
 
-it('intersects client-side request filters', async () => {
+it('combines status and version or package search on the server', async () => {
   show(<RequestsPage projectId={project.id} />)
   await screen.findByText(requests[0].reason)
   fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'PENDING_APPROVAL' } })
-  expect(screen.getByText(requests[0].reason)).toBeVisible()
+  expect(await screen.findByText(requests[0].reason)).toBeVisible()
   expect(screen.queryByText(requests[1].reason)).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'ROLLBACK' } })
-  expect(screen.getByText('Không có yêu cầu khớp bộ lọc.')).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched.package' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Tìm' }))
+  expect(await screen.findByText('Không có yêu cầu khớp bộ lọc.')).toBeVisible()
 })
 
 it('paginates receipt archives and renders the untruncated counter and signature', async () => {
@@ -132,11 +140,28 @@ it('paginates receipt archives and renders the untruncated counter and signature
 it('shows the exact installed hash only for a successful deployment', async () => {
   const failedHash = 'de'.repeat(32)
   server.use(http.get('/api/projects/:id/history', () => HttpResponse.json({
-    requests: [], approvals: [], revocations: [],
+    requests: [requests[2]], approvals: [], revocations: [],
     deployments: [installedJob, { ...installedJob, id: 'failed-job', status: 'FAILED', installed_sha256: failedHash }],
   })))
   show(<HistoryPage projectId={project.id} />)
   expect(await screen.findByTitle(installedJob.installed_sha256!)).toBeVisible()
   expect(screen.getByText('Thất bại')).toBeVisible()
   expect(screen.queryByTitle(failedHash)).not.toBeInTheDocument()
+})
+
+it('filters project history by device, release action, and event date', async () => {
+  const rollback = { ...requests[1], device_id: 'rollback-device', action: 'ROLLBACK', reason: 'Rollback fixture' }
+  server.use(http.get('/api/projects/:id/history', () => HttpResponse.json({
+    requests: [requests[0], rollback], approvals: [], deployments: [], revocations: [],
+  })))
+  show(<HistoryPage projectId={project.id} />)
+  expect(await screen.findByRole('link', { name: rollback.reason })).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Thiết bị'), { target: { value: rollback.device_id } })
+  expect(screen.queryByRole('link', { name: requests[0].reason })).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'RELEASE' } })
+  expect(screen.getByText('Không có sự kiện khớp bộ lọc.')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Hành động'), { target: { value: 'ROLLBACK' } })
+  expect(screen.getByRole('link', { name: rollback.reason })).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2000-01-01' } })
+  expect(screen.getByText('Không có sự kiện khớp bộ lọc.')).toBeVisible()
 })

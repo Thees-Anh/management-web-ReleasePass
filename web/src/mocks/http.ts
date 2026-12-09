@@ -2,7 +2,7 @@ import { HttpResponse } from 'msw'
 import type { ZodError } from 'zod'
 import type { ApiErrorCode } from '@/types'
 import type { Me } from '@/types/phase-one'
-import { projects } from './seed'
+import { projects, refreshAccess } from './seed'
 
 export const sessions = new Map<string, { user: Me; expires: number }>()
 export const now = () => Math.floor(Date.now() / 1000)
@@ -29,7 +29,7 @@ export function authenticated(request: Request, resolve: (user: Me) => Response 
     sessions.delete(token(request))
     return failure(request, 401, 'AUTH_INVALID', 'Phiên không hợp lệ.')
   }
-  return resolve(session.user)
+  return resolve(refreshAccess(session.user))
 }
 
 export function canRead(user: Me, projectId: string) {

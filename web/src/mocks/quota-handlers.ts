@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
+import type { GrantListPage } from '@/types/admin'
 import type { Grant, Quota, Transaction } from '@/types/extended'
 import type { Card, Me } from '@/types/phase-one'
 import { authenticated, canRead, failure, invalidFields, mutation, now, readableJson, responseHeaders } from './http'
@@ -27,8 +28,8 @@ grants.push(
     status: 'CANCELLED', version: 2 },
 )
 const transactions: Transaction[] = []
-const reason = z.string().trim().min(1)
-const grantInput = z.object({ amount: z.string().regex(/^[1-9][0-9]{0,99}$/), reason, claim_expires_at: z.number().int() })
+const reason = z.string().trim().min(1).max(4096)
+const grantInput = z.object({ amount: z.string().regex(/^[1-9][0-9]{0,19}$/), reason, claim_expires_at: z.number().int() })
 const cancelInput = z.object({ reason, expected_version: z.number().int().positive() })
 
 function transaction(card: Card, type: Transaction['type'], before: string, after: string, values: Partial<Transaction> = {}): Transaction {
@@ -107,8 +108,34 @@ function grantError(request: Request, grant: Grant) {
 }
 
 export const quotaHandlers = [
+  http.get('/api/quota-grants', ({ request }) => authenticated(request, (user) => {
+    if (!user.is_admin) return failure(request, 403, 'FORBIDDEN', 'Cần quyền Admin.')
+    const params = new URL(request.url).searchParams
+    const status = params.get('status')
+    const cardId = params.get('card_id')
+    const limit = Number(params.get('limit') ?? 50)
+    const offset = Number(params.get('offset') ?? 0)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) {
+      return failure(request, 422, 'VALIDATION_ERROR', 'Tham số phân trang không hợp lệ.')
+    }
+    const filtered = grants.map(expire).filter((item) => (!status || item.status === status) && (!cardId || item.card_id === cardId))
+    const items = filtered.slice(offset, offset + limit).map((item) => {
+      const owner = accounts.find((account) => account.id === item.owner_id)?.username ?? item.owner_id
+      return { ...item, owner_username: owner, owner_display_name: owner,
+        granted_by_username: accounts.find((account) => account.id === item.granted_by)?.username ?? item.granted_by }
+    })
+    return HttpResponse.json<GrantListPage>({ items, total: filtered.length, offset, limit }, { headers: responseHeaders(request) })
+  })),
   http.get('/api/me/quota', ({ request }) => authenticated(request, (user) => quotaRead(request, user))),
   http.get('/api/cards/:id/quota', ({ request, params }) => authenticated(request, (user) => quotaRead(request, user, String(params.id)))),
+  http.get('/api/me/quota-grants', ({ request }) => authenticated(request, (user) => {
+    const status = new URL(request.url).searchParams.get('status')
+    return HttpResponse.json(grants.filter((grant) => grant.owner_id === user.id).map(expire)
+      .filter((grant) => !status || grant.status === status).map((grant) => ({
+        ...grant, owner_username: user.username, owner_display_name: user.username,
+        granted_by_username: accounts.find((account) => account.id === grant.granted_by)?.username ?? grant.granted_by,
+      })), { headers: responseHeaders(request) })
+  })),
   http.get('/api/me/quota-transactions', ({ request }) => authenticated(request, (user) =>
     page(request, ledger(request, transactions.filter((item) => item.owner_id === user.id))))),
   http.get('/api/cards/:id/quota-transactions', ({ request, params }) => authenticated(request, (user) => {
@@ -192,6 +219,8 @@ export async function simulateGrant(request: Request, user: Me, id: string) {
   }, 1500)
   return new HttpResponse(null, { status: 202, headers: responseHeaders(request) })
 }
+
+export const mockCardBalance = (cardId: string) => quotas.get(cardId)?.balance
 
 export function signQuotaError(request: Request, card: Card) {
   const quota = quotas.get(card.id)

@@ -3,10 +3,13 @@ import type { ApprovalGroup } from '@/types/extended'
 import type { ReleaseRequest } from '@/types/phase-one'
 import { useProjectMembers } from '@/features/read/useProjectMembers'
 
-export function GroupProgress({ request, query }: { request: ReleaseRequest; query: { data?: ApprovalGroup; error: Error | null } }) {
+export function GroupProgress({ request, query, headingLevel = 2 }: {
+  request: ReleaseRequest; query: { data?: ApprovalGroup; error: Error | null }; headingLevel?: 2 | 3
+}) {
   const name = useProjectMembers(request.project_id)
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return <section className="panel space-y-3">
-    <h2 className="section-title">Tiến độ duyệt</h2>
+    <Heading className="section-title">Tiến độ duyệt</Heading>
     {!request.approval_group_id ? <EmptyState>Nhóm duyệt được tạo khi gửi yêu cầu.</EmptyState> :
       <QueryView query={query}>{(group) => <>
         <p className="font-semibold">{group.signed_count}/{group.required_count} người đã ký</p>

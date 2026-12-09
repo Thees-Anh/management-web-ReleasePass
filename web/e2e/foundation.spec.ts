@@ -11,8 +11,7 @@ const users = [
   { name: 'dev1', admin: false, approver: false, allProjects: false },
   { name: 'appr1', admin: false, approver: true, allProjects: false },
   { name: 'appr2', admin: false, approver: true, allProjects: false },
-  { name: 'op1', admin: false, approver: false, allProjects: false },
-  { name: 'aud1', admin: false, approver: false, allProjects: false },
+  { name: 'dev_appr', admin: false, approver: true, allProjects: false },
   { name: 'multi1', admin: false, approver: true, allProjects: true },
   { name: 'admin_appr', admin: true, approver: true, allProjects: true },
 ]
@@ -31,11 +30,20 @@ test('starts in mock mode and intercepts the health request', async ({ page }) =
 for (const user of users) {
   test(`${user.name} sees authorized navigation and loses session on reload`, async ({ page }) => {
     await page.goto('/')
+    const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.ok())
     await login(page, user.name)
     await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
+    const links = await nav.getByRole('link').evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    expect(new Set(links).size).toBe(links.length)
+    const { token } = await (await loginResponse).json() as { token: string }
+    expect(await page.evaluate((secret) => {
+      const contains = (storage: Storage) => Object.entries(storage).some(([key, value]) =>
+        key.includes(secret) || value.includes(secret))
+      return contains(localStorage) || contains(sessionStorage) || decodeURIComponent(location.href).includes(secret)
+    }, token)).toBe(false)
     await expect(nav.getByRole('link', { name: 'Người dùng' })).toHaveCount(user.admin ? 1 : 0)
-    await expect(nav.getByRole('link', { name: 'Hàng chờ duyệt' })).toHaveCount(user.approver ? 1 : 0)
+    await expect(nav.getByRole('link', { name: 'Chờ duyệt' })).toHaveCount(user.approver ? 1 : 0)
     await expect(page.getByLabel('Dự án').locator('option')).toHaveCount(user.allProjects ? 2 : 1)
 
     await page.evaluate(() => history.pushState(null, '', '/admin/users'))
@@ -57,16 +65,20 @@ for (const user of users) {
 test('switches project and shows only the signed-in owner’s card notices', async ({ page }) => {
   await page.goto('/')
   await login(page, 'appr1')
-  await expect(page.getByText('Khóa ký sắp hết hạn')).toBeVisible()
-  await expect(page.getByText('Thành công')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hàng chờ được giao' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Thẻ hiện tại' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Lượt ký còn lại' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Đã duyệt chờ triển khai' })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Tài khoản' }).click()
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login$/)
 
   await login(page, 'admin')
-  await expect(page.getByText('Hiện không có cảnh báo thẻ.')).toBeVisible()
-  await page.getByLabel('Dự án').selectOption({ label: 'P2-Other' })
-  await expect(page.getByText('Chưa có lượt triển khai')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Yêu cầu phát hành' }).getByText('0', { exact: true })).toHaveCount(6)
+  await expect(page.getByRole('heading', { name: 'Việc cần xử lý' })).toBeVisible()
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Thẻ của tôi', exact: true })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Dự án', exact: true }).selectOption({ label: 'P2-Other' })
+  await expect(page.getByText('Dự án đang chọn · P2-Other')).toBeVisible()
+  await expect(page.locator('article').filter({ hasText: 'Triển khai chưa rõ kết quả' }).getByText('0', { exact: true })).toBeVisible()
 })
 
 test('blocks repeated login and displays correlation ID with a countdown', async ({ page }) => {
@@ -80,8 +92,9 @@ test('blocks repeated login and displays correlation ID with a countdown', async
   await login(page, 'dev1')
   await expect(page.getByRole('timer')).toContainText('Thử lại sau')
   await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled()
+  await page.getByRole('alert').getByText('Chi tiết lỗi').click()
   await expect(page.getByRole('alert').getByText('Mã tra cứu')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sao chép' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sao chép mã tra cứu' })).toBeVisible()
 })
 
 test('returns to login with a trace when the active session is revoked', async ({ page }) => {
@@ -100,6 +113,7 @@ test('returns to login with a trace when the active session is revoked', async (
     dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('alert')).toContainText('đã hết hạn')
+  await expect(page.getByText('Phiên đã hết hạn. Đăng nhập lại để tiếp tục.', { exact: true })).toBeVisible()
+  await page.getByRole('alert').getByText('Chi tiết lỗi').click()
   await expect(page.getByRole('alert').getByText('Mã tra cứu')).toBeVisible()
 })

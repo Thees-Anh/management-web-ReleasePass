@@ -1,80 +1,90 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '@/api/endpoints/admin'
+import { projectsApi } from '@/api/endpoints/phase-one'
 import { readApi } from '@/api/endpoints/phase-two'
-import { canManageProjects } from '@/auth/permissions'
-import { useSession } from '@/auth/session-context'
-import { ErrorBanner } from '@/components/ErrorBanner'
-import { EmptyState, QueryView, ReadPage, ReadTable } from '@/components/ReadUI'
-import { features } from '@/config/features'
+import { canManageEnvironment, hasSystemCapability } from '@/auth/permissions'
+import { QueryView, ReadPage } from '@/components/ReadUI'
+import { DataTable } from '@/components/ui/DataTable'
+import { InlineFeedback } from '@/components/ui/InlineFeedback'
+import { Tabs } from '@/components/ui/Tabs'
+import { ControlPage } from '@/features/extended/ControlPage'
 import type { Me, Project, Role } from '@/types/phase-one'
-import type { Member } from '@/types/phase-two'
 import { AdminForm } from './AdminForm'
-import { useAdminAction } from './useAdminAction'
+import { ApkPolicyEditor, ProjectEnvironment } from './EnvironmentsPage'
+import { AssignMembership, RemoveMembership } from './MembershipForm'
 
-const roles: Role[] = ['DEVELOPER', 'APPROVER', 'OPERATOR', 'AUDITOR']
-const roleOptions = roles.map((value) => ({ value, label: value }))
-
-export function ProjectsPage({ user, project }: { user: Me; project?: Project }) {
+export function ProjectsPage({ user }: { user: Me }) {
+  const { id } = useParams()
   const client = useQueryClient()
-  function refresh() {
-    void client.invalidateQueries({ queryKey: ['projects'] })
-    void client.invalidateQueries({ queryKey: ['admin-audit'] })
-  }
-  return <ReadPage title="Dự án và phân quyền" subtitle={project?.name}>
-    {canManageProjects(user) && <AdminForm title="Tạo dự án" submitLabel="Tạo dự án"
-      fields={[{ name: 'name', label: 'Tên dự án' }]} action={(form) => adminApi.createProject(String(form.get('name')).trim())}
-      onSaved={refresh} />}
-    {project && features.releaseFreeze && canManageProjects(user) && <Link className="read-button" to={`/admin/projects/${project.id}/release-control`}>
-      Chính sách duyệt và khóa dự án
-    </Link>}
-    {project && canManageProjects(user) && <ProjectRoles key={project.id} project={project} />}
+  const projects = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => projectsApi.list(signal) })
+  if (id) return <QueryView query={projects}>{(items) => {
+    const project = items.find((item) => item.id === id)
+    return project ? <ProjectDetail key={id} project={project} user={user} /> : <ReadPage title="Không tìm thấy dự án">
+      <Link className="read-link" to="/admin/projects">Về danh sách dự án</Link>
+    </ReadPage>
+  }}</QueryView>
+  return <ReadPage title="Dự án và phân quyền">
+    <AdminForm title="Tạo dự án" submitLabel="Tạo dự án" fields={[{ name: 'name', label: 'Tên dự án' }]}
+      action={(form) => adminApi.createProject(String(form.get('name')).trim())} onSaved={() => {
+        for (const key of ['projects', 'me', 'admin-audit']) void client.invalidateQueries({ queryKey: [key] })
+      }} />
+    <QueryView query={projects}>{(items) => <DataTable label="Danh sách dự án" rows={items} rowKey={(item) => item.id}
+      columns={[{ id: 'project', label: 'Dự án', compare: (a, b) => a.name.localeCompare(b.name), render: (item) => (
+        <Link className="read-link" to={`/admin/projects/${item.id}`}>{item.name}</Link>
+      ) }]} />}</QueryView>
+  </ReadPage>
+}
+
+function ProjectDetail({ project, user }: { project: Project; user: Me }) {
+  const [search, setSearch] = useSearchParams()
+  const items = [
+    { id: 'overview', label: 'Tổng quan', content: <p className="panel">{project.name}</p> },
+    { id: 'members', label: 'Thành viên', content: <ProjectRoles project={project} /> },
+    { id: 'apk', label: 'Chính sách APK', content: <ApkPolicyEditor project={project} /> },
+    { id: 'release', label: 'Phát hành', content: hasSystemCapability(user, 'admin.release_control')
+      ? <ControlPage projectId={project.id} /> : <p>Không có quyền quản trị phát hành.</p> },
+    { id: 'devices', label: 'Thiết bị', content: canManageEnvironment(user)
+      ? <ProjectEnvironment project={project} /> : <p>Không có quyền quản trị thiết bị.</p> },
+  ]
+  const active = items.find((item) => item.id === search.get('tab'))?.id ?? 'overview'
+  return <ReadPage title={project.name}>
+    <Link className="read-link" to="/admin/projects">Về danh sách dự án</Link>
+    <Tabs label="Cấu hình dự án" value={active} onChange={(tab) => setSearch({ tab })}
+      items={items.map((item) => ({ ...item, content: item.id === active ? item.content : null }))} />
   </ReadPage>
 }
 
 function ProjectRoles({ project }: { project: Project }) {
   const client = useQueryClient()
-  const members = useQuery({ queryKey: ['project-members', project.id],
-    queryFn: ({ signal }) => readApi.members(project.id, signal), enabled: features.members })
-  const users = useQuery({ queryKey: ['admin-users'], queryFn: ({ signal }) => adminApi.users(signal) })
-  function refresh() {
-    void client.invalidateQueries({ queryKey: ['project-members', project.id] })
-    void client.invalidateQueries({ queryKey: ['me'] })
-    void client.invalidateQueries({ queryKey: ['admin-audit'] })
+  const [updated, setUpdated] = useState<{ id: string; role: Role }>()
+  const [removed, setRemoved] = useState('')
+  const members = useQuery({ queryKey: ['project-members', project.id], queryFn: ({ signal }) => readApi.members(project.id, signal) })
+  const users = useQuery({ queryKey: ['admin-users', 'active'], queryFn: ({ signal }) => adminApi.users(signal, new URLSearchParams({ active: 'true' })) })
+  const refresh = () => {
+    for (const key of [['project-members', project.id], ['admin-user'], ['me'], ['admin-audit']]) {
+      void client.invalidateQueries({ queryKey: key })
+    }
   }
-
   return <section className="panel space-y-4">
-    <h2 className="section-title">Vai trò dự án</h2>
-    <QueryView query={users}>{(items) => {
-      const fields = [
-        { name: 'user_id', label: 'Tài khoản', options: items.map((item) => ({ value: item.id, label: item.username })) },
-        { name: 'role', label: 'Vai trò', options: roleOptions },
-      ]
-      const removable = features.members ? items.filter((item) => !item.active) : items
-      return <>
-        <AdminForm title="Gán vai trò" submitLabel="Gán vai trò" fields={fields} onSaved={refresh}
-          action={(form) => adminApi.assign(project.id, String(form.get('user_id')), String(form.get('role')) as Role)} />
-        {removable.length > 0 && <AdminForm title="Gỡ vai trò" submitLabel="Gỡ vai trò" fields={[
-          { ...fields[0], options: removable.map((item) => ({ value: item.id, label: item.username })) }, fields[1],
-        ]} onSaved={refresh}
-          action={(form) => adminApi.remove(project.id, String(form.get('user_id')), String(form.get('role')) as Role)} />}
-      </>
-    }}</QueryView>
-    {features.members ? <QueryView query={members}>{(items) => items.length === 0 ? <EmptyState>Dự án chưa có thành viên đang hoạt động.</EmptyState> : (
-      <ReadTable label="Danh sách thành viên" headings={['Tài khoản', 'Vai trò', 'Thao tác']}>
-        {items.flatMap((member) => member.roles.map((role) => <MembershipRow key={member.id + role}
-          member={member} role={role} projectId={project.id} refresh={refresh} />))}
-      </ReadTable>
-    )}</QueryView> : <p className="text-sm text-muted-foreground">Danh sách thành viên cần backend hỗ trợ.</p>}
+    <QueryView query={users}>{(items) => <AssignMembership project={{ value: project.id, label: project.name }}
+      users={items.map((item) => ({ value: item.id, label: item.username }))} onSaved={(_, id, role) => {
+        setUpdated({ id, role }); setRemoved(''); refresh()
+      }} />}</QueryView>
+    {removed && <InlineFeedback state="success">{removed}</InlineFeedback>}
+    <QueryView query={members}>{(items) => <DataTable label="Danh sách thành viên" rows={items.flatMap((member) =>
+      member.roles.map((role) => ({ member, role })))} rowKey={({ member, role }) => member.id + role}
+      emptyMessage="Dự án chưa có thành viên đang hoạt động." columns={[
+        { id: 'account', label: 'Tài khoản', render: ({ member }) => member.display_name || member.username },
+        { id: 'role', label: 'Vai trò', render: ({ role }) => role },
+        { id: 'actions', label: 'Thao tác', render: ({ member, role }) => <>
+          <RemoveMembership projectId={project.id} projectName={project.name} role={role}
+            account={{ value: member.id, label: member.username }} onSaved={() => {
+              setUpdated(undefined); setRemoved(`Đã gỡ ${role} của ${member.username} tại ${project.name}.`); refresh()
+            }} />
+          {updated?.id === member.id && updated.role === role && <InlineFeedback state="success">Đã gán {role}.</InlineFeedback>}
+        </> },
+      ]} />}</QueryView>
   </section>
-}
-
-function MembershipRow({ member, role, projectId, refresh }: { member: Member; role: Role; projectId: string; refresh: () => void }) {
-  const mutation = useAdminAction()
-  const { maintenance } = useSession()
-  return <tr><td>{member.username}</td><td>{role}</td><td>
-    <button type="button" className="read-button" aria-label={`Gỡ ${role} của ${member.username}`} disabled={mutation.pending || !!maintenance}
-      onClick={() => void mutation.run(() => adminApi.remove(projectId, member.id, role), refresh)}>Gỡ vai trò</button>
-    {mutation.error ? <ErrorBanner error={mutation.error} /> : null}
-  </td></tr>
 }

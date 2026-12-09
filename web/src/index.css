@@ -1,75 +1,134 @@
 @import "tailwindcss";
 
-/*
- * ReleasePass theme: dark ink sidebar, warm bronze accent, cream ground.
- * Every text/background pair below passes WCAG AA (4.5:1) at body sizes.
- */
 :root {
-  --background: #f5f3ef;
-  --foreground: #17150f;
-  --card: #ffffff;
-  --card-foreground: #17150f;
-  --primary: #17150f;
-  --primary-foreground: #ffffff;
-  --accent: #c4a27a;
-  --accent-foreground: #17150f;
-  --accent-soft: #f5ede2;
-  --accent-strong: #8a6a3f;
-  --muted: #f1ede6;
-  --muted-foreground: #6b665e;
-  --border: #ece8e1;
-  --input: #e2ddd4;
-  --ring: #c4a27a;
-  --destructive: #a1342a;
-  --sidebar: #121211;
-  --sidebar-foreground: #b9b5ad;
-  --sidebar-muted: #8c877e;
-  --sidebar-hover: #1f1e1b;
+  --canvas: #F6F8FB;
+  --surface: #FFFFFF;
+  --surface-subtle: #F1F5F9;
+  --nav-background: #0F172A;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #596B80;
+  --border: #CBD5E1;
+  --control-border: #7C8DA3;
+  --focus-ring: #1D4ED8;
+  --nav-focus: #5EEAD4;
+  --primary: #0F766E;
+  --primary-hover: #115E59;
+  --primary-soft: #F0FDFA;
+  --info: #1D4ED8;
+  --info-soft: #EFF6FF;
+  --success: #166534;
+  --success-soft: #F0FDF4;
+  --warning: #92400E;
+  --warning-soft: #FFFBEB;
+  --danger: #B91C1C;
+  --danger-soft: #FEF2F2;
+  --disabled-background: #E2E8F0;
+  --disabled-text: #64748B;
 }
 
 @theme inline {
   --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-strong: var(--accent-strong);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --text-page: 1.75rem;
+  --text-page--line-height: 2.25rem;
+  --text-section: 1.125rem;
+  --text-section--line-height: 1.625rem;
+  --radius-control: 0.75rem;
+  --radius-panel: 1rem;
+  --spacing-4px: 0.25rem;
+  --spacing-8px: 0.5rem;
+  --spacing-12px: 0.75rem;
+  --spacing-16px: 1rem;
+  --spacing-24px: 1.5rem;
+  --spacing-32px: 2rem;
+  --spacing-48px: 3rem;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-nav-background: var(--nav-background);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-destructive: var(--destructive);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-muted: var(--sidebar-muted);
-  --color-sidebar-hover: var(--sidebar-hover);
+  --color-control-border: var(--control-border);
+  --color-focus-ring: var(--focus-ring);
+  --color-nav-focus: var(--nav-focus);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-disabled-background: var(--disabled-background);
+  --color-disabled-text: var(--disabled-text);
+  --color-background: var(--canvas);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text-primary);
+  --color-primary-foreground: var(--surface);
+  --color-accent: var(--primary);
+  --color-accent-foreground: var(--surface);
+  --color-accent-soft: var(--primary-soft);
+  --color-accent-strong: var(--primary-hover);
+  --color-muted: var(--surface-subtle);
+  --color-muted-foreground: var(--text-secondary);
+  --color-input: var(--control-border);
+  --color-ring: var(--focus-ring);
+  --color-destructive: var(--danger);
+  --color-sidebar: var(--nav-background);
+  --color-sidebar-foreground: var(--surface-subtle);
+  --color-sidebar-muted: var(--border);
+  --color-sidebar-hover: var(--text-secondary);
 }
 
 @layer base {
-  body { @apply bg-background font-sans text-foreground antialiased; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
-  input, select, textarea { @apply border-input; }
+  body { @apply bg-canvas font-sans text-sm leading-normal text-text-primary antialiased; }
+  h1 { @apply text-page font-bold; }
+  :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+  .workspace-nav :focus-visible { outline-color: var(--nav-focus); }
+  input, select, textarea { @apply border-control-border; }
+  input:not([type="checkbox"], [type="radio"]), select, textarea { min-height: 44px; max-width: 100%; }
+  :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--danger); }
+  button:disabled { cursor: default; }
+  main { overflow-wrap: anywhere; }
 }
 
 @layer components {
-  .panel { @apply rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6; }
-  .section-title { @apply flex items-center gap-2 text-base font-bold tracking-tight; }
-  .section-title svg { @apply shrink-0 text-accent-strong; }
-  .icon-chip { @apply inline-grid shrink-0 place-items-center rounded-full bg-accent-soft text-accent-strong; }
+  .panel { @apply min-w-0 rounded-panel border border-border bg-surface p-3 min-[320px]:p-6; }
+  .section-title { @apply flex items-center gap-2 text-section font-semibold; }
+  .section-title svg { @apply shrink-0 text-primary-hover; }
+  .icon-chip { @apply inline-grid shrink-0 place-items-center rounded-full bg-primary-soft text-primary-hover; }
+  .read-table th, .read-table td { @apply px-4 py-3 align-middle; }
+  .read-table th { @apply text-xs font-bold text-text-secondary; }
+  .read-table tbody tr { @apply bg-surface hover:bg-surface-subtle; }
+  .read-button { @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-control-border bg-surface px-4 text-sm font-semibold text-text-primary hover:bg-surface-subtle; }
+  .read-button:disabled, .ui-button:disabled { @apply border-transparent bg-disabled-background text-disabled-text; }
+  .read-select { @apply min-h-11 min-w-0 w-full rounded-control border border-control-border bg-surface px-3 text-sm; }
+  .read-link { @apply inline-flex min-h-11 items-center font-semibold text-primary-hover underline underline-offset-4 hover:text-primary; }
+  .ui-button { @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-transparent px-4 font-semibold transition-colors duration-150; }
+  .ui-dialog { @apply fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(32rem,calc(100%-32px))] overflow-auto rounded-panel border border-border bg-surface p-6 text-text-primary shadow-xl; }
+  .ui-dialog::backdrop { background: rgb(15 23 42 / 60%); }
+  .ui-drawer { @apply right-auto m-0 h-dvh max-h-dvh w-[min(20rem,calc(100%-24px))] rounded-none; }
+  .ui-drawer-wide { @apply left-auto right-0 w-[min(38rem,100%)]; }
+  .workspace { display: grid; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); }
+  .workspace-sidebar { display: none; }
+  @media (min-width: 768px) {
+    .workspace { grid-template-columns: 72px minmax(0, 1fr); }
+    .workspace-sidebar { display: block; }
+  }
+  @media (768px <= width < 1200px) {
+    .workspace-sidebar :is(.nav-label, .nav-group-title) { @apply sr-only; }
+    .workspace-sidebar .nav-children { padding-inline-start: 0; }
+  }
+  @media (min-width: 1200px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } }
 }
 
-@layer components {
-  .read-table th, .read-table td { @apply px-4 py-3.5 align-middle; }
-  .read-table th { @apply text-xs font-bold tracking-wide text-muted-foreground; }
-  .read-table tbody tr { @apply bg-white hover:bg-[#fbfaf7]; }
-  .read-button { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-input bg-white px-4 text-sm font-semibold text-foreground hover:bg-[#f7f4ef] disabled:cursor-default disabled:opacity-60; }
-  .read-select { @apply min-h-11 w-full rounded-xl border border-input bg-white px-3 text-sm; }
-  .read-link { @apply inline-flex min-h-11 items-center font-semibold text-accent-strong underline underline-offset-4 hover:text-[#5e4626]; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ApiError } from '@/api/client'
 import { adminApi } from '@/api/endpoints/admin'
 import { projectsApi } from '@/api/endpoints/phase-one'
 import { canManageEnvironment } from '@/auth/permissions'
 import { CopyField, EmptyState, EpochTime, QueryView, ReadPage, ReadTable } from '@/components/ReadUI'
-import { features } from '@/config/features'
-import type { ApkPolicy, Runner } from '@/types/admin'
+import { Modal } from '@/components/ui/Modal'
+import { Button } from '@/components/ui/Button'
+import type { ApkPolicy, Runner, RunnerToken } from '@/types/admin'
 import type { Device, Me, Project } from '@/types/phase-one'
 import { AdminForm, KeyedAdminForm } from './AdminForm'
 
@@ -14,25 +15,25 @@ export function EnvironmentsPage({ user, project }: { user: Me; project?: Projec
   if (!canManageEnvironment(user)) return null
   return <ReadPage title="Môi trường và runner" subtitle={project?.name}>
     {project ? <ProjectEnvironment key={project.id} project={project} /> : <EmptyState>Chọn dự án để cấu hình môi trường.</EmptyState>}
-    <Runners />
+    {project && <Runners key={project.id} />}
   </ReadPage>
 }
 
-function ProjectEnvironment({ project }: { project: Project }) {
+export function ApkPolicyEditor({ project }: { project: Project }) {
   const client = useQueryClient()
-  const [selected, select] = useState('')
+  const [saved, setSaved] = useState('')
   const policy = useQuery({ queryKey: ['apk-policy', project.id], queryFn: ({ signal }) => adminApi.policy(project.id, signal) })
-  const environments = useQuery({ queryKey: ['environments', project.id],
-    queryFn: ({ signal }) => projectsApi.environments(project.id, signal) })
   const policyMissing = policy.error instanceof ApiError && policy.error.status === 404
 
   function savePolicy(form: FormData, previous?: ApkPolicy) {
+    setSaved('')
     return adminApi.savePolicy(project.id, {
       package_name: String(form.get('package_name')).trim(),
       certificate_sha256: String(form.get('certificate_sha256')).trim().toLowerCase(),
       ...(previous ? { expected_version: previous.version } : {}),
     }).then((saved) => {
       client.setQueryData(['apk-policy', project.id], saved)
+      setSaved(`Đã lưu chính sách APK cho ${project.name}.`)
       void client.invalidateQueries({ queryKey: ['admin-audit'] })
     }).catch((error: unknown) => {
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
@@ -51,9 +52,19 @@ function ProjectEnvironment({ project }: { project: Project }) {
       ]} action={(form) => savePolicy(form, previous)} />
   }
 
-  return <section className="panel space-y-5">
-    <h2 className="section-title">Cấu hình dự án</h2>
+  return <div className="space-y-2">
     {policyMissing ? policyEditor() : <QueryView query={policy}>{policyEditor}</QueryView>}
+    {saved && <p role="status">{saved}</p>}
+  </div>
+}
+
+export function ProjectEnvironment({ project }: { project: Project }) {
+  const client = useQueryClient()
+  const [selected, select] = useState('')
+  const environments = useQuery({ queryKey: ['environments', project.id],
+    queryFn: ({ signal }) => projectsApi.environments(project.id, signal) })
+  return <section className="panel space-y-5">
+    <h2 className="section-title">Môi trường và thiết bị</h2>
     <KeyedAdminForm title="Thêm môi trường" submitLabel="Thêm môi trường"
       fields={[{ name: 'name', label: 'Tên môi trường' }]}
       action={(intent) => adminApi.createEnvironment(project.id, intent)} onSaved={(item) => {
@@ -79,9 +90,8 @@ function ProjectEnvironment({ project }: { project: Project }) {
 function Devices({ environmentId, projectId }: { environmentId: string; projectId: string }) {
   const client = useQueryClient()
   const devices = useQuery({ queryKey: ['devices', environmentId], queryFn: ({ signal }) => projectsApi.devices(environmentId, signal) })
-  const runners = useQuery({ queryKey: ['runners'], queryFn: ({ signal }) => adminApi.runners(signal), enabled: features.runnerList })
-  const runnerOptions = features.runnerList && runners.data
-    ? runners.data.filter((item) => item.active).map((item) => ({ value: item.id, label: item.name })) : undefined
+  const runners = useQuery({ queryKey: ['runners'], queryFn: ({ signal }) => adminApi.runners(signal) })
+  const runnerOptions = runners.data?.filter((item) => item.active).map((item) => ({ value: item.id, label: item.name }))
 
   function refresh() {
     void client.invalidateQueries({ queryKey: ['devices', environmentId] })
@@ -96,56 +106,56 @@ function Devices({ environmentId, projectId }: { environmentId: string; projectI
         { name: 'serial', label: 'Serial', pattern: 'emulator-[0-9]+', help: 'Ví dụ emulator-5554.' },
       ]} action={(intent) => adminApi.createDevice(environmentId, intent)} onSaved={refresh} />
     <QueryView query={devices}>{(items) => items.length === 0 ? <EmptyState>Môi trường chưa có thiết bị.</EmptyState> :
-      items.map((device) => <DeviceBinding key={device.id} device={device} runnerOptions={runnerOptions} refresh={refresh} />)}
+      items.map((device) => <DeviceBinding key={device.id} device={device} runnerOptions={runnerOptions} refresh={refresh}
+        runner={runners.data?.find((item) => item.id === device.runner_id)} />)}
     </QueryView>
   </div>
 }
 
-function DeviceBinding({ device, runnerOptions, refresh }: {
-  device: Device; runnerOptions?: { value: string; label: string }[]; refresh: () => void
+function DeviceBinding({ device, runner, runnerOptions, refresh }: {
+  device: Device; runner?: Runner; runnerOptions?: { value: string; label: string }[]; refresh: () => void
 }) {
   return <div className="space-y-2">
     <p className="text-sm"><strong>{device.name}</strong> · <code>{device.serial}</code></p>
-    <AdminForm key={device.runner_id} title={`Gán runner cho ${device.name}`} submitLabel="Gán runner"
+    <p className="break-all text-sm text-muted-foreground">{device.runner_id
+      ? `Runner đang gán · ${runner?.name ?? device.runner_id}`
+      : 'Chưa gán runner'}</p>
+    {runnerOptions?.length ? <AdminForm title={`Gán runner cho ${device.name}`} submitLabel="Gán runner"
       fields={[{ name: 'runner_id', label: 'Runner', value: device.runner_id ?? '', options: runnerOptions,
-        help: runnerOptions ? undefined : 'Nhập UUID của runner đã đăng ký.' }]}
-      action={(form) => adminApi.bindRunner(device.id, String(form.get('runner_id')).trim())} onSaved={refresh} />
+        help: 'Chọn runner đang hoạt động.' }]}
+      action={(form) => adminApi.bindRunner(device.id, String(form.get('runner_id')).trim())} onSaved={refresh} /> : <p className="text-sm text-muted-foreground">Cần runner đang hoạt động để gán thiết bị.</p>}
   </div>
 }
 
 function Runners() {
   const client = useQueryClient()
   const [credential, setCredential] = useState<{ token: string; runnerId: string }>()
-  const runners = useQuery({ queryKey: ['runners'], queryFn: ({ signal }) => adminApi.runners(signal), enabled: features.runnerList })
+  const runners = useQuery({ queryKey: ['runners'], queryFn: ({ signal }) => adminApi.runners(signal) })
   return <section className="panel space-y-4">
-    <h2 className="section-title">Runner</h2>
-    <KeyedAdminForm<Runner & { token: string }> title="Đăng ký runner" submitLabel="Đăng ký runner"
+    <h2 className="section-title">Runner toàn hệ thống</h2>
+    <KeyedAdminForm<RunnerToken> title="Đăng ký runner" submitLabel="Đăng ký runner"
       fields={[{ name: 'name', label: 'Tên runner' }]} action={adminApi.createRunner} onSaved={(item) => {
         setCredential({ token: item.token, runnerId: item.id })
         void client.invalidateQueries({ queryKey: ['runners'] })
         void client.invalidateQueries({ queryKey: ['admin-audit'] })
       }} />
     {credential && <RunnerCredential {...credential} onClose={() => setCredential(undefined)} />}
-    {features.runnerList ? <QueryView query={runners}>{(items) => items.length === 0 ? <EmptyState>Chưa có runner.</EmptyState> : (
+    <QueryView query={runners}>{(items) => items.length === 0 ? <EmptyState>Chưa có runner.</EmptyState> : (
       <ReadTable label="Danh sách runner" headings={['Tên', 'Mã runner', 'Trạng thái', 'Liên hệ gần nhất']}>
         {items.map((item) => <tr key={item.id}><td>{item.name}</td><td><code>{item.id}</code></td>
           <td>{item.active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</td><td><EpochTime seconds={item.last_seen_at} /></td></tr>)}
       </ReadTable>
-    )}</QueryView> : <p className="text-sm text-muted-foreground">Danh sách runner cần backend hỗ trợ.</p>}
+    )}</QueryView>
   </section>
 }
 
 function RunnerCredential({ token, runnerId, onClose }: { token: string; runnerId: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} onClose={onClose} aria-labelledby="runner-token-heading"
-    className="m-auto w-[min(33rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-white p-6 backdrop:bg-slate-950/50">
-    <h3 id="runner-token-heading" className="text-xl font-semibold">Token runner</h3>
+  return <Modal open onClose={onClose} title="Token runner">
     <p className="text-sm text-amber-950">Token chỉ hiển thị lần này. Sao chép sang cấu hình an toàn trên máy runner trước khi đóng.</p>
     <p className="text-sm">Mã runner <code className="break-all">{runnerId}</code><CopyField value={runnerId} label="mã runner" /></p>
     <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3">
       <code className="break-all">{token}</code><CopyField value={token} label="token runner" />
     </div>
-    <form method="dialog"><button type="submit" className="read-button">Đóng</button></form>
-  </dialog>
+    <Button data-initial-focus onClick={onClose}>Đóng</Button>
+  </Modal>
 }

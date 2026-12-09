@@ -1,6 +1,12 @@
 import type { ApiFieldError } from '@/types'
 
 const baseUrl = '/api'
+let backendReadOnly = false
+
+export function setBackendReadOnly(readOnly: boolean) {
+  backendReadOnly = readOnly
+}
+
 let accessToken: string | null = null
 
 type ErrorObserver = (error: ApiError, hasSession: boolean) => void
@@ -24,6 +30,7 @@ export class ApiError extends Error {
     readonly fieldErrors: readonly ApiFieldError[] = [],
     readonly correlationId: string | null = null,
     readonly retryAfter: number | null = null,
+    readonly details: unknown = undefined,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -60,6 +67,7 @@ async function responseError(response: Response): Promise<ApiError> {
       ? envelope.field_errors.filter(isFieldError) : [],
     response.headers.get('X-Correlation-ID'),
     retryAfterSeconds(response.headers.get('Retry-After')),
+    'details' in envelope ? envelope.details : undefined,
   )
 }
 
@@ -78,6 +86,10 @@ export async function apiRequest(path: string, options: ApiOptions = {}): Promis
   const { body, json, authenticated = true, transport = fetch, ...init } = options
   if (body != null && json !== undefined) throw new TypeError('Supply body or json')
   const method = (init.method ?? 'GET').toUpperCase()
+  if (backendReadOnly && authenticated && !['GET', 'HEAD', 'OPTIONS'].includes(method)
+    && target.pathname !== '/api/auth/logout') {
+    throw new ApiError(0, 'BACKEND_UNAVAILABLE', 'Dịch vụ đang ở chế độ chỉ xem.')
+  }
   if (backup && backup.until > Date.now() && !['GET', 'HEAD', 'OPTIONS'].includes(method)
     && target.pathname !== '/api/auth/logout') {
     throw backup.error

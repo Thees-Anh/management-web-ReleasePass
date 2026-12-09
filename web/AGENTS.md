@@ -59,8 +59,8 @@ Trước khi báo xong bất kỳ task nào: `lint`, `typecheck`, `test`, `build
 5. **Số lớn**: `sign_counter`, `version_code`, số dư hạn mức, counter là **string** trong type; so sánh bằng `BigInt`. Không ép `Number`.
 6. **Thời gian**: backend trả epoch **giây**; nhân 1000 khi hiển thị. Hiển thị theo giờ Việt Nam.
 7. **Không tự tính hash/descriptor/permission APK** ở frontend. Hash lấy từ backend; form không có ô nhập hash.
-8. **Ẩn nút chỉ là UX.** Quyền tính từ `GET /me` (`is_admin`, `memberships[{project_id, role}]`) qua một module duy nhất `src/auth/permissions.ts`. Mọi nút gọi mutation đều qua helper này; không rải logic quyền trong component.
-9. **Admin không tự có role dự án.** `is_admin` không suy ra DEVELOPER/APPROVER/OPERATOR. Admin muốn upload/duyệt/cài phải có membership tương ứng (xem ma trận mục 2).
+8. **Ẩn nút chỉ là UX.** Quyền tính từ `GET /me` (`system_capabilities`, `projects[].capabilities`) qua một module duy nhất `src/auth/permissions.ts`. Mọi nút gọi mutation đều qua helper này; không rải logic quyền trong component.
+9. **Admin không tự có role dự án.** `is_admin` không suy ra DEVELOPER/APPROVER. Admin muốn upload/duyệt/cài phải có membership tương ứng (xem ma trận mục 2).
 10. **Requester không được là approver** của cùng request: loại khỏi danh sách chọn approver.
 11. **Không giả thành công.** Trạng thái chỉ đổi khi backend trả về. Không có nút "đánh dấu SUCCEEDED", không bypass freeze/quorum/verification.
 12. **Polling** 5–15 giây chỉ khi tab visible (`refetchIntervalInBackground: false`); dừng khi logout hoặc nhận 401/403.

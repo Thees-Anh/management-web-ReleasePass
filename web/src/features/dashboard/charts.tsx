@@ -24,10 +24,10 @@ export function InstallChart({ data }: { data: DailyPoint[] }) {
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={summary} className="block h-full w-full">
         {[1, HEIGHT / 3, (HEIGHT * 2) / 3].map((y) => <line key={y} x1="0" x2={WIDTH} y1={y} y2={y}
-          stroke="#ece8e1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
-        <line x1="0" x2={WIDTH} y1={HEIGHT - 1} y2={HEIGHT - 1} stroke="#e2ddd4" vectorEffect="non-scaling-stroke" />
-        <path d={area} fill="#c4a27a" fillOpacity="0.16" />
-        <path d={line} fill="none" stroke="#a8845a" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          stroke="var(--border)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
+        <line x1="0" x2={WIDTH} y1={HEIGHT - 1} y2={HEIGHT - 1} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+        <path d={area} fill="var(--primary)" fillOpacity="0.16" />
+        <path d={line} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
       <div aria-hidden="true" className="flex justify-between text-[11px] font-semibold text-muted-foreground">
         {xLabels.map((item) => <span key={item.key}>{item.label}</span>)}
@@ -50,7 +50,7 @@ export function StatusDonut({ segments, total }: { segments: DonutSegment[]; tot
   })
   return <div aria-hidden="true" className="relative size-44 shrink-0">
     <svg viewBox="0 0 180 180" className="size-full -rotate-90">
-      <circle cx="90" cy="90" r={RADIUS} fill="none" stroke="#f1ede6" strokeWidth="22" />
+      <circle cx="90" cy="90" r={RADIUS} fill="none" stroke="var(--surface-subtle)" strokeWidth="22" />
       {arcs.map((arc) => <circle key={arc.key} cx="90" cy="90" r={RADIUS} fill="none" stroke={arc.color}
         strokeWidth="22" strokeDasharray={arc.dash} strokeDashoffset={arc.offset} />)}
     </svg>

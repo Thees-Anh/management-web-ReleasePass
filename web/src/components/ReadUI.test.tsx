@@ -13,7 +13,7 @@ it('labels request, approval, job, and card states with readable text', () => {
   rerender(<StatusBadge status="CONSUMED" />)
   expect(screen.getByText('Đã sử dụng')).toBeVisible()
   rerender(<StatusBadge status="UNKNOWN" />)
-  expect(screen.getByText('Cần đối soát')).toBeVisible()
+  expect(screen.getByText('Chưa xác định kết quả')).toBeVisible()
   rerender(<StatusBadge status="EXPIRING" />)
   expect(screen.getByText('Sắp hết hạn')).toBeVisible()
 })

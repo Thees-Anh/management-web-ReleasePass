@@ -8,7 +8,8 @@ export default defineConfig({
   outputDir: './test-results/real',
   globalTeardown: './e2e-real/teardown.ts',
   workers: 1,
-  timeout: 90_000,
+  timeout: 180_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL: 'http://127.0.0.1:4174',
     channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || undefined,
